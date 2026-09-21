@@ -117,6 +117,12 @@ ipython_config.py
 .pdm-python
 .pdm-build/
 
+# Local configuration and imported datasets
+data/*.json
+
+# UV virtual environment
+.venv/
+
 # pixi
 #   Similar to Pipfile.lock, it is generally recommended to include pixi.lock in version control.
 # pixi.lock

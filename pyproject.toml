@@ -1,0 +1,23 @@
+[project]
+name = "osm-drinking-water-finder"
+version = "0.1.0"
+description = "A Flask application for discovering OSM drinking-water points in Switzerland."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "Flask>=3.1,<4",
+    "pymongo>=4.10,<5",
+    "python-dotenv>=1.0,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0,<9",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.uv]
+package = false
