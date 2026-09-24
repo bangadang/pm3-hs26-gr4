@@ -50,3 +50,4 @@ Keep these responsibilities separate. Do not create database clients in routes o
 - Inspect `git diff` and `git status` before finishing.
 - Preserve unrelated user changes. Do not overwrite the Claude and Gemini customization files unless the requested change targets them.
 - Keep the Claude and Gemini project agents or skills synchronized only when intentionally updating both copies.
+- Never run `git commit` yourself. The user wants to review changes and commit manually.
