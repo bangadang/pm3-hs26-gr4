@@ -8,8 +8,8 @@ from .routes import api
 def create_app(test_config=None):
     app = Flask(
         __name__,
-        template_folder="../templates",
-        static_folder="../static",
+        template_folder="../../frontend/templates",
+        static_folder="../../frontend/static",
     )
     app.config.from_mapping(load_config())
     if test_config:

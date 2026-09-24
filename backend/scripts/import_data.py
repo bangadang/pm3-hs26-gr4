@@ -1,6 +1,6 @@
 """Import OSM Overpass JSON into MongoDB.
 
-Usage: python -m scripts.import_data data/osm-output.json
+Usage: python -m backend.scripts.import_data data/osm-output.json
 """
 
 import argparse

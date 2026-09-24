@@ -1,4 +1,4 @@
-from scripts.import_data import to_document
+from backend.scripts.import_data import to_document
 
 
 def test_to_document_maps_drinking_water_node():

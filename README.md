@@ -14,8 +14,8 @@ Copy-Item .env.example .env
 The project requires Python 3.12, declared in `.python-version` and `pyproject.toml`. Start MongoDB, import an Overpass JSON export, then run:
 
 ```powershell
-uv run python -m scripts.import_data data/osm-output.json
-uv run flask --app server:create_app run --debug
+uv run python -m backend.scripts.import_data data/osm-output.json
+uv run flask --app backend.server:create_app run --debug
 ```
 
 Open `http://127.0.0.1:5000`. See [docs/architecture.md](docs/architecture.md) and [docs/plan.md](docs/plan.md) for the data model and next steps.
@@ -25,3 +25,9 @@ Open `http://127.0.0.1:5000`. See [docs/architecture.md](docs/architecture.md) a
 ```powershell
 uv run pytest
 ```
+
+## Project layout
+
+- `backend/` contains the Flask application, MongoDB integration, importer, and backend tests.
+- `frontend/` contains the Jinja templates and browser assets served by Flask.
+- `data/` contains raw OSM input files and import documentation.
