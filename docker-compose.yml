@@ -1,0 +1,59 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-changeme}
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"  # bind to localhost only in production
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  web:
+    build:
+      context: ./backend
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/osm}
+      - MONGO_DB_NAME=${MONGO_DB_NAME:-osm}
+      - SECRET_KEY=${SECRET_KEY:-change-this-secret-key}
+      - FLASK_ENV=${FLASK_ENV:-production}
+    ports:
+      - "127.0.0.1:5000:5000"  # bind to localhost only
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:5000/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  data_import:
+    build:
+      context: .
+      dockerfile: ./backend/data_import/Dockerfile
+      target: runtime
+    profiles: ["import"]   # only runs via: docker compose --profile import up
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/osm}
+      - MONGO_DB_NAME=${MONGO_DB_NAME:-osm}
+      - GEOFABRIK_URL=${GEOFABRIK_URL:-https://download.geofabrik.de/europe/switzerland-latest.osm.pbf}
+    volumes:
+      - osm_data:/data
+
+volumes:
+  mongo_data:
+  osm_data:

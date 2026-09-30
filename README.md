@@ -26,6 +26,120 @@ Open `http://127.0.0.1:5000`. See [docs/architecture.md](docs/architecture.md) a
 uv run pytest
 ```
 
+## Docker Operations
+
+### Start the application stack
+
+Start MongoDB and Flask web server with automatic code reloading for development:
+
+```bash
+docker compose up
+```
+
+Access the app at `http://127.0.0.1:5000`.
+
+### Production build and run
+
+Build and run the production runtime image:
+
+```bash
+docker compose -f docker-compose.yml build
+docker compose -f docker-compose.yml up
+```
+
+The production build uses a slim Python base image with only runtime dependencies. Port 5000 is bound to `127.0.0.1` for security.
+
+### Import OSM data
+
+Import OpenStreetMap data into MongoDB (runs the data import pipeline):
+
+```bash
+docker compose --profile import up data_import
+```
+
+The data import service will:
+1. Download OSM data from Geofabrik (configurable via `GEOFABRIK_URL`)
+2. Extract amenities using the osmium library
+3. Load results into MongoDB
+
+Set the download URL via environment variable:
+
+```bash
+GEOFABRIK_URL=https://download.geofabrik.de/europe/france-latest.osm.pbf docker compose --profile import up data_import
+```
+
+### Stop all services
+
+```bash
+docker compose down
+```
+
+Remove volumes (including MongoDB data):
+
+```bash
+docker compose down -v
+```
+
+### View logs
+
+View logs from all services:
+
+```bash
+docker compose logs -f
+```
+
+View logs from a specific service:
+
+```bash
+docker compose logs -f web
+docker compose logs -f mongo
+```
+
+### Health checks
+
+The web and mongo services include health checks. View container health:
+
+```bash
+docker compose ps
+```
+
+Healthy containers show status `(healthy)`. Health information is also available via:
+
+```bash
+docker inspect <container_id> --format='{{.State.Health.Status}}'
+```
+
+### Rebuild images
+
+Force rebuild of all images:
+
+```bash
+docker compose build --no-cache
+```
+
+Rebuild a specific service:
+
+```bash
+docker compose build --no-cache web
+```
+
+### Environment configuration
+
+Configure services via environment variables in `.env` or on the command line:
+
+```bash
+MONGO_INITDB_ROOT_USERNAME=admin MONGO_INITDB_ROOT_PASSWORD=secure docker compose up
+```
+
+Common variables:
+- `MONGO_INITDB_ROOT_USERNAME`: MongoDB root user (default: `admin`)
+- `MONGO_INITDB_ROOT_PASSWORD`: MongoDB root password (default: `changeme`)
+- `MONGO_URI`: MongoDB connection string (default: `mongodb://mongo:27017/osm`)
+- `MONGO_DB_NAME`: Database name (default: `osm`)
+- `GEOFABRIK_URL`: URL for OSM data download (default: Switzerland latest)
+- `FLASK_ENV`: Flask environment (default: `production`; `development` in override)
+- `SECRET_KEY`: Flask secret key for sessions (default: `change-this-secret-key`)
+
 ## Project layout
 
 - `backend/` contains the Flask application, MongoDB integration, importer, and backend tests.

@@ -1,0 +1,16 @@
+# Automatically applied on top of docker-compose.yml for local development.
+# Run: docker compose up  (override is picked up by default)
+services:
+  web:
+    build:
+      context: ./backend
+      target: builder    # builder stage still has uv + dev deps available
+    command: >
+      sh -c "uv sync --frozen && uv run flask --app app:create_app run --host=0.0.0.0 --debug"
+    volumes:
+      - ./backend/app:/app/app
+      - ./frontend:/frontend
+    environment:
+      - FLASK_ENV=development
+    ports:
+      - "5000:5000"  # open on all interfaces for dev
