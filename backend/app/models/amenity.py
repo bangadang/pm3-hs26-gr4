@@ -4,10 +4,22 @@ MongoDB is schemaless, but we keep a single place that documents and
 validates the expected shape, used by the data import job.
 """
 
+from typing import Any
+
 REQUIRED_FIELDS = {"osm_id", "type", "amenity", "location"}
 
 
-def build_amenity_doc(osm_id, osm_type, amenity, lon, lat, name=None, canton=None, tags=None):
+def build_amenity_doc(
+    osm_id: int,
+    osm_type: str,
+    amenity: str,
+    lon: float,
+    lat: float,
+    name: str | None = None,
+    canton: str | None = None,
+    tags: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Construct a MongoDB amenity document from raw OSM data."""
     return {
         "osm_id": osm_id,
         "type": osm_type,  # "node" | "way"
@@ -19,5 +31,6 @@ def build_amenity_doc(osm_id, osm_type, amenity, lon, lat, name=None, canton=Non
     }
 
 
-def is_valid(doc: dict) -> bool:
+def is_valid(doc: dict[str, Any]) -> bool:
+    """Return True if doc contains all required fields."""
     return REQUIRED_FIELDS.issubset(doc.keys())

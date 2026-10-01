@@ -7,23 +7,23 @@ A Flask, MongoDB, Leaflet, and Chart.js application for discovering OSM drinking
 Install [uv](https://docs.astral.sh/uv/), then run:
 
 ```powershell
-uv sync
-Copy-Item .env.example .env
+uv sync --project backend/app
 ```
 
-The project requires Python 3.12, declared in `.python-version` and `pyproject.toml`. Start MongoDB, import an Overpass JSON export, then run:
+The dependency project is declared in `backend/app/pyproject.toml` and requires Python 3.12. Start MongoDB, then import an Overpass JSON export and run the tested Flask application:
 
 ```powershell
 uv run python -m backend.scripts.import_data data/osm-output.json
-uv run flask --app backend.server:create_app run --debug
+uv run --project backend/app flask --app backend.app:create_app run --debug
 ```
 
-Open `http://127.0.0.1:5000`. See [docs/architecture.md](docs/architecture.md) and [docs/plan.md](docs/plan.md) for the data model and next steps.
+Open `http://127.0.0.1:5000`. See [docs/architecture/architecture.md](docs/architecture/architecture.md) and [docs/architecture/plan.md](docs/architecture/plan.md) for the current design and next steps.
 
 ## Tests
 
 ```powershell
-uv run pytest
+$env:PYTHONPATH = "."
+uv run --project backend/app pytest
 ```
 
 ## Docker Operations
@@ -143,5 +143,8 @@ Common variables:
 ## Project layout
 
 - `backend/` contains the Flask application, MongoDB integration, importer, and backend tests.
+- `backend/app/` is the Flask package (app factory, blueprints, services) used by both the test suite and the Docker web image. Its uv project files (`pyproject.toml`, `uv.lock`) live here.
+- `backend/scripts/import_data.py` is the active local Overpass JSON importer.
+- `backend/tests/` holds the pytest + testcontainers integration suite (see `backend/tests/README.md`).
 - `frontend/` contains the Jinja templates and browser assets served by Flask.
 - `data/` contains raw OSM input files and import documentation.

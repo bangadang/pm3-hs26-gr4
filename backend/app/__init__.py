@@ -1,17 +1,13 @@
-from flask import Flask
+from flask import Flask, request
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
 from app.config import get_config
 from app.extensions import init_mongo
 
 
 def create_app(config_object=None):
-    """Application factory.
-
-    Using a factory (instead of a module-level `app`) keeps the app
-    configurable and testable: tests can create a fresh instance with
-    a different config / mocked DB without import-order side effects.
-    """
+    """Create and configure the Flask application."""
     app = Flask(
         __name__,
         template_folder="../../frontend/templates",
@@ -19,11 +15,18 @@ def create_app(config_object=None):
     )
     app.config.from_object(config_object or get_config())
 
+    if not app.config.get("SECRET_KEY"):
+        raise RuntimeError(
+            "SECRET_KEY is not set. Set the SECRET_KEY environment variable "
+            "to a strong secret before starting the app."
+        )
+
     CORS(app)
     init_mongo(app)
+    _register_error_handlers(app)
 
-    from app.routes.pages import pages_bp
     from app.routes.amenities import amenities_bp
+    from app.routes.pages import pages_bp
     from app.routes.stats import stats_bp
 
     app.register_blueprint(pages_bp)
@@ -31,3 +34,18 @@ def create_app(config_object=None):
     app.register_blueprint(stats_bp, url_prefix="/api/stats")
 
     return app
+
+
+def _register_error_handlers(app: Flask) -> None:
+    """Attach JSON error handlers so API clients never get an HTML error page."""
+
+    @app.errorhandler(HTTPException)
+    def _handle_http_exception(exc: HTTPException):
+        return {"error": exc.description, "status": exc.code}, exc.code or 500
+
+    @app.errorhandler(Exception)
+    def _handle_unhandled_exception(exc: Exception):
+        app.logger.exception(
+            "Unhandled exception on %s %s", request.method, request.path
+        )
+        return {"error": "internal server error"}, 500
