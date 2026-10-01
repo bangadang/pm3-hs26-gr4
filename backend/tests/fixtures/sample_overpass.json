@@ -1,0 +1,48 @@
+{
+  "version": 0.6,
+  "generator": "test fixture",
+  "elements": [
+    {
+      "type": "node",
+      "id": 101,
+      "lat": 47.3769,
+      "lon": 8.5417,
+      "tags": {
+        "amenity": "drinking_water",
+        "name": "Zurich Fountain",
+        "addr:city": "Zurich",
+        "addr:state": "ZH"
+      }
+    },
+    {
+      "type": "node",
+      "id": 102,
+      "lat": 46.9480,
+      "lon": 7.4474,
+      "tags": {
+        "amenity": "drinking_water",
+        "name": "Bern Fountain",
+        "addr:city": "Bern",
+        "addr:state": "BE"
+      }
+    },
+    {
+      "type": "node",
+      "id": 103,
+      "lat": 47.3800,
+      "lon": 8.5500,
+      "tags": {
+        "amenity": "toilets",
+        "name": "Zurich Toilet"
+      }
+    },
+    {
+      "type": "way",
+      "id": 999,
+      "tags": {
+        "amenity": "drinking_water",
+        "name": "Not a node, should be skipped"
+      }
+    }
+  ]
+}
