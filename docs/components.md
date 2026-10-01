@@ -49,11 +49,13 @@ osm-drinking-water-finder/
 ├── docker-compose.yml          # Multi-service orchestration
 ├── docker-compose.override.yml # Development overrides (DEBUG, dev deps)
 ├── .env.example                # Environment template
-├── .python-version             # Python 3.12
-├── pyproject.toml              # Root project metadata
 ├── README.md                   # Getting started & Docker commands
 └── .gitignore
 ```
+
+The uv project files live under `backend/app/` (`pyproject.toml` and
+`uv.lock`), not at the repository root. `backend/app/` is the single Flask
+package used by both the test suite and the Docker web image.
 
 ---
 

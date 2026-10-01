@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-**OSM Drinking Water Finder** is a well-structured, production-ready Flask application for visualizing OpenStreetMap amenities across Switzerland. The codebase demonstrates solid engineering practices: clean layered architecture, proper separation of concerns, RESTful API design, and cloud-native containerization.
+**OSM Drinking Water Finder** is a Flask application for visualizing OpenStreetMap drinking-water nodes across Switzerland. The repository has a single, layered Flask package (`backend/app/`) with service, model, and route layers, backed by a MongoDB integration-test suite.
 
-**Verdict:** ✅ **Code Quality: 7.5/10** (Good baseline; minor enhancements recommended before production)
+**Verdict:** **Code Quality: solid baseline** (Core workflow in place, integration tests cover routes/services/importer, docs reflect the current layout.)
 
 ---
 
@@ -31,10 +31,7 @@
 - **Compound indexes** for optimized filtering
 
 ### Data Pipeline
-- **Three-stage ETL** in Docker:
-  1. Download OSM `.pbf` from Geofabrik
-  2. Extract amenities using osmium library
-  3. Bulk load to MongoDB with indexes
+- **Overpass JSON importer:** `backend/scripts/import_data.py` filters drinking-water nodes and upserts them into MongoDB.
 
 ### Deployment
 - **Multi-stage Docker builds** (~49MB runtime images)
@@ -73,12 +70,12 @@ MongoDB (Indexed, GeoJSON)
 | **REST API** | ✅ RESTful | Proper verbs, query params, standard responses |
 | **GIS data** | ✅ RFC 7946 | GeoJSON FeatureCollection + Point geometry |
 | **Database** | ✅ MongoDB best practices | Indexes, aggregation, bulk ops |
-| **Type hints** | ⚠️ Missing | Recommended for Python 3.12 |
-| **Docstrings** | ⚠️ Minimal | Good self-documenting code, but docs help |
-| **Error handling** | ⚠️ Basic | Input validation & error responses needed |
-| **Logging** | ⚠️ Using print() | Should use logging module for production |
-| **Tests** | ⚠️ None | Folders exist but no test implementations |
-| **Health endpoint** | ⚠️ Missing | Docker healthcheck references undefined route |
+| **Type hints** | ✅ Present | Modern `list[T] \| None` style throughout `backend/app/` |
+| **Docstrings** | ✅ Present | One-liner on every function, method, and class |
+| **Error handling** | ✅ Input validation | `/api/amenities?bbox` returns 400 on malformed input |
+| **Logging** | ✅ Standard library | `logging.getLogger(__name__)` in all data scripts |
+| **Tests** | ✅ Integration suite | testcontainers-backed MongoDB, covers routes, services, importer |
+| **Health endpoint** | ✅ Registered | `/health` in `backend/app/routes/pages.py`, matches Docker healthcheck |
 
 ---
 
@@ -139,7 +136,7 @@ Code quality assessment with:
 - Import data: `docker compose --profile import up data_import`
 
 ### 2. **For Development**
-- Read: `docs/architecture.md` → System overview
+- Read: `docs/architecture/architecture.md` → System overview
 - Read: `docs/components.md` → Component reference
 - Modify: Edit `backend/app/routes/`, `backend/app/services/`, then rebuild
 
@@ -240,10 +237,11 @@ Code quality assessment with:
 ## Next Steps
 
 ### Immediate (This Week)
-- [ ] Review `docs/standards_review.md` → Phase 1 items
-- [ ] Add input validation to routes
-- [ ] Add type hints to core functions
-- [ ] Add `/health` endpoint
+- [x] Consolidate `backend/server` and `backend/app` (dropped `backend/server`)
+- [x] Add input validation to routes
+- [x] Add type hints to core functions
+- [x] Align the Docker healthcheck with the registered health endpoint
+- [ ] Validate `canton` and `type` query params on `/api/stats/*` routes
 
 ### Short-term (This Sprint)
 - [ ] Add test suite (20 tests minimum)
@@ -278,10 +276,10 @@ This project is a **solid foundation** for a production-grade geospatial web app
 ## Document Index
 
 - **README.md** → Quick start & Docker commands
-- **docs/architecture.md** → System design & components
+- **docs/architecture/architecture.md** → System design & components
 - **docs/components.md** → Component reference & quick guide
 - **docs/standards_review.md** → Quality assessment & recommendations
-- **docs/plan.md** → Product roadmap (existing)
+- **docs/architecture/plan.md** → Product roadmap (existing)
 
 ---
 

@@ -175,10 +175,24 @@ OSM Drinking Water Finder is a full-stack web application that visualizes OpenSt
 
 ---
 
-### Data Pipeline: `backend/data_import/`
+### Current data import: `backend/scripts/import_data.py`
 
-Three-stage ETL process for importing OpenStreetMap data into MongoDB.
+The implemented local importer reads an Overpass JSON export, keeps nodes with
+`amenity=drinking_water`, and upserts them into MongoDB. The Flask app serves
+these documents via the `/api/amenities` and `/api/stats` endpoints and
+exposes a `/health` endpoint that Docker health-checks probe.
 
+#### Import contract
+- **Input:** JSON with an `elements` array, such as an Overpass export.
+- **Filter:** Only OSM nodes tagged `amenity=drinking_water`.
+- **Output:** MongoDB `amenities` documents with `geometry` and `properties`.
+- **Write behavior:** Upsert by `osm_id`, so repeated imports are safe.
+
+The Docker Compose `data_import` service and the older `backend/data_import/`
+PBF scripts describe a separate pipeline that is not the current local importer
+contract.
+
+#### Historical PBF pipeline (not currently wired)
 #### Stage 1: Download (`download_data.py`)
 - **Purpose:** Fetch OSM extract from Geofabrik (or custom URL)
 - **Input:** Environment variable `GEOFABRIK_URL` or default (Switzerland latest)
