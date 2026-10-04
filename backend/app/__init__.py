@@ -21,7 +21,7 @@ def create_app(config_object=None):
             "to a strong secret before starting the app."
         )
 
-    CORS(app)
+    CORS(app, origins=app.config.get("CORS_ORIGINS", "*"))
     init_mongo(app)
     _register_error_handlers(app)
 

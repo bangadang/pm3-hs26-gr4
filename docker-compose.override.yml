@@ -3,7 +3,8 @@
 services:
   web:
     build:
-      context: ./backend
+      context: .
+      dockerfile: ./backend/Dockerfile
       target: builder    # builder stage still has uv + dev deps available
     command: >
       sh -c "uv sync --frozen && uv run flask --app app:create_app run --host=0.0.0.0 --debug"
