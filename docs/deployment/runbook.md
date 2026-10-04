@@ -4,12 +4,9 @@ Short "how do I do X in production" cheatsheet. Deeper context lives in [plan.md
 
 ## Reload production data
 
-Pull a fresh Overpass export, then push it to Atlas from any dev machine:
+Pull a fresh Overpass export, then push it to Atlas from any dev machine. Full query lives in [plan.md](plan.md#phase-c-initial-data-load); the short version covers drinking_water + water_point + restaurant + cafe + pub + biergarten + shop=supermarket in the Switzerland bbox. To add new amenity types, edit `backend/data_loader.py` (`ACCEPTED_TAGS`) and the Overpass query together.
 
 ```bash
-# optional: refresh data/osm-output.json via Overpass Turbo
-#   [out:json][timeout:60]; node["amenity"="drinking_water"](45.8,5.9,47.9,10.6); out;
-
 uv run --project backend/app python -m backend.scripts.import_data \
   data/osm-output.json \
   --uri "<atlas connection string>" \
