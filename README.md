@@ -10,6 +10,8 @@ Install [uv](https://docs.astral.sh/uv/), then run:
 uv sync --project backend/app
 ```
 
+Copy `.env.example` to `.env.local` and generate your own values for `SECRET_KEY` and `MONGO_INITDB_ROOT_PASSWORD` — see the comments in `.env.example` for the one-liner. Each dev runs their own local MongoDB, so there is no shared secret to coordinate; just make up your own. `.env.local` is gitignored, and `docker compose up` refuses to start without these set.
+
 The dependency project is declared in `backend/app/pyproject.toml` and requires Python 3.12. Start MongoDB, then import an Overpass JSON export and run the tested Flask application:
 
 ```powershell
