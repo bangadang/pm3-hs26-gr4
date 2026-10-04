@@ -142,6 +142,15 @@ Common variables:
 - `FLASK_ENV`: Flask environment (default: `production`; `development` in override)
 - `SECRET_KEY`: Flask secret key for sessions (default: `change-this-secret-key`)
 
+## Deployment
+
+Production runs on Render.com with MongoDB Atlas; `main` auto-deploys.
+
+- **Setup / plan**: [docs/deployment/plan.md](docs/deployment/plan.md)
+- **Operations cheatsheet**: [docs/deployment/runbook.md](docs/deployment/runbook.md)
+- **Infrastructure config**: [`render.yaml`](render.yaml) at the repo root
+- **Live URL**: `https://osm-drinking-water-xxxx.onrender.com` *(fill in after first deploy)*
+
 ## Project layout
 
 - `backend/` contains the Flask application, MongoDB integration, importer, and backend tests.
