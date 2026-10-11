@@ -34,6 +34,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Validate docker-compose config
+        # SECRET_KEY and MONGO_INITDB_ROOT_PASSWORD are required by docker-compose.yml.
+        # Values below are dummies for config interpolation only; nothing runs.
+        env:
+          SECRET_KEY: ci-dummy-secret
+          MONGO_INITDB_ROOT_PASSWORD: ci-dummy-password
         run: docker compose config --quiet
 
       - name: Build web image

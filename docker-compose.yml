@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-changeme}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?set MONGO_INITDB_ROOT_PASSWORD in .env.local (see .env.example)}
     volumes:
       - mongo_data:/data/db
     ports:
@@ -27,7 +27,7 @@ services:
     environment:
       - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/osm}
       - MONGO_DB_NAME=${MONGO_DB_NAME:-osm}
-      - SECRET_KEY=${SECRET_KEY:-change-this-secret-key}
+      - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY in .env.local (see .env.example)}
       - FLASK_ENV=${FLASK_ENV:-production}
     ports:
       - "127.0.0.1:5000:5000"  # bind to localhost only
