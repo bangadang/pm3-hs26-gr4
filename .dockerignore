@@ -1,0 +1,38 @@
+# Build context is the repo root for both backend and data_import images.
+# Exclude anything the production images don't need.
+
+# Python caches / local virtualenvs
+__pycache__/
+*.pyc
+.venv/
+backend/app/.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Tests and fixtures (not shipped in prod image)
+backend/tests/
+
+# Large data files — mounted at runtime via volumes, not baked in
+data/
+*.pbf
+*.osm
+*.osm.pbf
+
+# Docs, tooling configs, VCS
+docs/
+.github/
+.git/
+.gitignore
+.gitattributes
+.claude/
+.gemini/
+
+# Env / secrets (should never be in an image)
+.env
+.env.local
+.env.*.local
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store

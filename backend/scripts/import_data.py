@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from pymongo import MongoClient
+from pymongo import MongoClient, ReplaceOne
 
 log = logging.getLogger(__name__)
 
@@ -48,8 +48,14 @@ def import_file(path: Path | str, uri: str, database_name: str) -> int:
         collection = client[database_name]["amenities"]
         collection.create_index([("geometry", "2dsphere")])
         collection.create_index("amenity")
-        for document in documents:
-            collection.replace_one({"osm_id": document["osm_id"]}, document, upsert=True)
+        if documents:
+            # One round-trip instead of N — matters when writing to a remote
+            # Atlas cluster where per-doc latency dominates.
+            operations = [
+                ReplaceOne({"osm_id": doc["osm_id"]}, doc, upsert=True)
+                for doc in documents
+            ]
+            collection.bulk_write(operations, ordered=False)
 
     return len(documents)
 
