@@ -25,3 +25,7 @@ def test_classify(tags, expected):
 def test_trim_tags_keeps_only_whitelisted_tags():
     trimmed = trim_tags({"name": "X", "bottle": "yes", "phone": "123", "brand:wikidata": "Q1"})
     assert trimmed == {"name": "X", "bottle": "yes"}
+
+
+def test_drill_intentionally_fails():
+    assert False, "branch protection drill: this PR must not be mergeable"
