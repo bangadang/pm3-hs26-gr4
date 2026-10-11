@@ -5,12 +5,17 @@ Usage: python -m backend.scripts.import_data data/osm-output.json
 
 import argparse
 import json
+import logging
 from pathlib import Path
+from typing import Any
 
 from pymongo import MongoClient
 
+log = logging.getLogger(__name__)
 
-def to_document(element):
+
+def to_document(element: dict[str, Any]) -> dict[str, Any] | None:
+    """Convert an Overpass element to a MongoDB document, or None if not a drinking_water node."""
     if element.get("type") != "node" or not element.get("lat") or not element.get("lon"):
         return None
 
@@ -33,12 +38,13 @@ def to_document(element):
     }
 
 
-def import_file(path, uri, database_name):
+def import_file(path: Path | str, uri: str, database_name: str) -> int:
+    """Import drinking-water nodes from an Overpass JSON file into MongoDB."""
     with Path(path).open(encoding="utf-8") as source:
         elements = json.load(source).get("elements", [])
 
-    documents = [document for element in elements if (document := to_document(element))]
-    with MongoClient(uri) as client:
+    documents = [doc for element in elements if (doc := to_document(element))]
+    with MongoClient(uri, serverSelectionTimeoutMS=5000) as client:
         collection = client[database_name]["amenities"]
         collection.create_index([("geometry", "2dsphere")])
         collection.create_index("amenity")
@@ -48,13 +54,15 @@ def import_file(path, uri, database_name):
     return len(documents)
 
 
-def main():
+def main() -> None:
+    """Parse CLI arguments and run the import."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser()
     parser.add_argument("input", type=Path)
     parser.add_argument("--uri", default="mongodb://localhost:27017")
     parser.add_argument("--database", default="osm_drinking_water")
     args = parser.parse_args()
-    print(f"Imported {import_file(args.input, args.uri, args.database)} drinking-water nodes.")
+    log.info("Imported %d drinking-water nodes.", import_file(args.input, args.uri, args.database))
 
 
 if __name__ == "__main__":

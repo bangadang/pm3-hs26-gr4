@@ -1,8 +1,19 @@
 """Business logic for querying amenities. Keeps Mongo queries out of routes."""
 
+from typing import Any
 
-def find_amenities(db, bbox=None, amenity_type=None, limit=2000):
-    query = {}
+from pymongo.database import Database
+
+
+def find_amenities(
+    db: Database,
+    bbox: list[float] | None = None,
+    amenity_type: str | None = None,
+    limit: int = 2000,
+    skip: int = 0,
+) -> list[dict[str, Any]]:
+    """Query amenities with optional bounding box and type filters."""
+    query: dict[str, Any] = {}
     if amenity_type:
         query["amenity"] = amenity_type
     if bbox:
@@ -12,11 +23,12 @@ def find_amenities(db, bbox=None, amenity_type=None, limit=2000):
                 "$box": [[bbox[0], bbox[1]], [bbox[2], bbox[3]]]
             }
         }
-    cursor = db.amenities.find(query, {"_id": 0}).limit(limit)
+    cursor = db.amenities.find(query, {"_id": 0}).skip(skip).limit(limit)
     return list(cursor)
 
 
-def to_geojson(amenities):
+def to_geojson(amenities: list[dict[str, Any]]) -> dict[str, Any]:
+    """Convert a list of amenity documents to a GeoJSON FeatureCollection."""
     features = []
     for a in amenities:
         loc = a.get("location", {})
@@ -35,8 +47,11 @@ def to_geojson(amenities):
     return {"type": "FeatureCollection", "features": features}
 
 
-def count_by_amenity(db, canton=None):
-    match = {}
+def count_by_amenity(
+    db: Database, canton: str | None = None
+) -> list[dict[str, Any]]:
+    """Return amenity counts grouped by type, optionally filtered by canton."""
+    match: dict[str, Any] = {}
     if canton:
         match["canton"] = canton
     pipeline = [
@@ -48,8 +63,11 @@ def count_by_amenity(db, canton=None):
     return [{"amenity": r["_id"], "count": r["count"]} for r in results]
 
 
-def count_by_canton(db, amenity_type=None):
-    match = {}
+def count_by_canton(
+    db: Database, amenity_type: str | None = None
+) -> list[dict[str, Any]]:
+    """Return amenity counts grouped by canton, optionally filtered by type."""
+    match: dict[str, Any] = {}
     if amenity_type:
         match["amenity"] = amenity_type
     pipeline = [
