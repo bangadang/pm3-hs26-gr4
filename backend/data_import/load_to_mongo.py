@@ -79,7 +79,12 @@ def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -
 
     with MongoClient(uri, serverSelectionTimeoutMS=10000) as client:
         collection = client[db_name].amenities
-        create_indexes(collection)
+        try:
+            if db_name not in client.list_database_names():
+                log.info("Database '%s' does not exist yet; it is created by this load.", db_name)
+        except Exception as exc:  # listing may be restricted for the DB user
+            log.info("Could not check whether database '%s' exists: %s", db_name, exc)
+        create_indexes(collection)  # creates database and collection on first use
 
         upserted = modified = 0
         for start in range(0, len(documents), BATCH_SIZE):
