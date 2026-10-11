@@ -1,331 +1,203 @@
 # Project Structure & Components
 
+Describes the code on `main`. See [architecture/architecture.md](architecture/architecture.md) for the design and deployment, and [deployment/runbook.md](deployment/runbook.md) for operations.
+
 ## Directory Tree
 
 ```
-osm-drinking-water-finder/
+.
+├── .github/workflows/ci.yml     # CI: `test` and `docker` jobs
 ├── backend/
-│   ├── app/
-│   │   ├── __init__.py          # Flask app factory
-│   │   ├── config.py            # Config classes (dev/prod/test)
-│   │   ├── extensions.py        # MongoDB initialization
-│   │   ├── pyproject.toml       # Python dependencies (uv)
-│   │   ├── uv.lock              # Locked dependency versions
-│   │   ├── models/
-│   │   │   ├── __init__.py
-│   │   │   └── amenity.py       # Data schema & validation
-│   │   ├── services/
-│   │   │   ├── __init__.py
-│   │   │   └── amenity_service.py   # Business logic (queries, transforms)
-│   │   └── routes/
-│   │       ├── __init__.py
-│   │       ├── pages.py         # Render index.html (GET /)
-│   │       ├── amenities.py     # API endpoints (GET /api/amenities)
-│   │       └── stats.py         # API endpoints (GET /api/stats)
+│   ├── Dockerfile               # Multi-stage web image (build context = repo root)
+│   ├── app/                     # Flask package + its uv project
+│   │   ├── __init__.py          # create_app(): config, CORS, blueprints, JSON error handlers
+│   │   ├── config.py            # Development / Production / Testing config classes
+│   │   ├── extensions.py        # MongoDB client setup (init_mongo, get_db)
+│   │   ├── validation.py        # is_safe_identifier() for query parameters
+│   │   ├── pyproject.toml       # Python dependencies (uv project)
+│   │   ├── uv.lock
+│   │   ├── models/amenity.py    # Schema reference (build_amenity_doc, is_valid); not used by the loader
+│   │   ├── routes/
+│   │   │   ├── pages.py         # GET /, GET /health
+│   │   │   ├── amenities.py     # GET /api/amenities, /api/amenities/types
+│   │   │   └── stats.py         # GET /api/stats/by-amenity, /api/stats/by-canton
+│   │   └── services/amenity_service.py  # Queries, aggregations, GeoJSON conversion
 │   ├── data_import/
-│   │   ├── amenity_types.py    # Main/fallback types, classify(), tag whitelist
-│   │   ├── fetch_osm.py        # Overpass -> data/amenities.geojson.gz (rare)
-│   │   └── load_to_mongo.py    # Snapshot -> MongoDB (upsert + prune, indexes)
-│   ├── Dockerfile              # Multi-stage build for web app
-│   ├── .dockerignore
-│   └── __init__.py
-├── frontend/
-│   ├── templates/
-│   │   └── index.html          # HTML5 + Jinja2, loads JS/CSS
-│   └── static/
-│       ├── css/
-│       │   └── style.css       # Semantic styling (1100px max-width)
-│       └── js/
-│           ├── app.js          # Main orchestration (fetch & render)
-│           ├── map.js          # Leaflet map initialization & interaction
-│           └── charts.js       # Chart.js statistics visualization
+│   │   ├── amenity_types.py     # Main/fallback types, classify(), tag whitelist
+│   │   ├── fetch_osm.py         # Overpass -> data/amenities.geojson.gz (rare refresh)
+│   │   └── load_to_mongo.py     # Snapshot -> MongoDB (upsert + prune, indexes)
+│   └── tests/                   # pytest + testcontainers (see backend/tests/README.md)
 ├── data/
-│   └── README.md               # Data import documentation
-├── docs/
-│   ├── architecture.md         # System design & components (← you are here)
-│   └── plan.md                 # Product roadmap
-├── docker-compose.yml          # Multi-service orchestration
-├── docker-compose.override.yml # Development overrides (DEBUG, dev deps)
-├── .env.example                # Environment template
-├── .python-version             # Python 3.12
-├── pyproject.toml              # Root project metadata
-├── README.md                   # Getting started & Docker commands
-└── .gitignore
+│   ├── amenities.geojson.gz     # Committed snapshot (45,035 features, all 26 cantons)
+│   └── README.md
+├── docs/                        # This documentation
+├── frontend/
+│   ├── templates/index.html     # Jinja2 page (Leaflet, Chart.js, jQuery from CDNs)
+│   └── static/{css/style.css, js/app.js, js/map.js, js/charts.js}
+├── docker-compose.yml           # mongo, web, seed (profile `seed`)
+├── docker-compose.override.yml  # Dev overrides: hot reload, debug, open port
+├── render.yaml                  # Render Blueprint (production definition)
+├── .dockerignore  .env.example  .gitattributes  .python-version
+└── README.md
 ```
 
 ---
 
 ## Layer-by-Layer Breakdown
 
-### Layer 1: Frontend (Client-Side)
+### Layer 1: Frontend (client-side)
 
-| File | Purpose | Type |
-|------|---------|------|
-| `index.html` | HTML structure, template variables, script/style includes | Markup |
-| `app.js` | Fetch from API, orchestrate rendering, error handling | JavaScript |
-| `map.js` | Leaflet initialization, zoom/pan, click handlers, popup | JavaScript |
-| `charts.js` | Chart.js bar chart from stats API | JavaScript |
-| `style.css` | Responsive layout, map height, chart styling | Stylesheet |
+| File | Purpose |
+|------|---------|
+| `index.html` | Page structure (`#map` section, `#city-chart` canvas), loads libraries and the three scripts |
+| `app.js` | On page load fetches `/api/amenities` and `/api/stats?group_by=city`, then calls `renderMap` and `renderCityChart` |
+| `map.js` | `renderMap(amenities)`: Leaflet map centered on Switzerland, OSM tiles, one marker per entry with a name popup |
+| `charts.js` | `renderCityChart(items)`: Chart.js bar chart |
+| `style.css` | Layout and styling |
 
-**Data Flow:**
-1. Browser loads `GET /` → Flask renders `index.html` with Jinja2
-2. Embedded `<script>` tags load app.js, map.js, charts.js
-3. app.js executes: fetches `/api/amenities` + `/api/stats`
-4. map.js renders GeoJSON features on Leaflet map
-5. charts.js renders stats bar chart
+> **Known issue:** the frontend was written for an earlier API and does not match the current one. `/api/stats` (with `group_by`) does not exist, and `renderMap` expects an array while `/api/amenities` returns a GeoJSON `FeatureCollection`. The page therefore fails to draw the map and the chart. See "Known issues" in [architecture/architecture.md](architecture/architecture.md).
 
 ---
 
-### Layer 2: Backend (Server-Side)
+### Layer 2: Backend (server-side)
 
-#### Routes (HTTP Endpoints)
+#### Routes
 
-| Blueprint | Route | Method | Purpose |
-|-----------|-------|--------|---------|
-| `pages` | `/` | GET | Render index.html |
-| `amenities` | `/api/amenities` | GET | Get amenities (GeoJSON) with optional filters |
-| `amenities` | `/api/amenities/types` | GET | Get distinct amenity types (for dropdown) |
-| `stats` | `/api/stats/by-amenity` | GET | Count amenities by type |
-| `stats` | `/api/stats/by-canton` | GET | Count amenities by canton |
+| Blueprint | Route | Parameters | Purpose |
+|-----------|-------|-----------|---------|
+| `pages` | `GET /` | | Render `index.html` |
+| `pages` | `GET /health` | | `{"status": "ok"}`, or 503 `{"status": "degraded"}` when MongoDB does not answer a ping |
+| `amenities` | `GET /api/amenities` | `bbox=minLon,minLat,maxLon,maxLat`, `type`, `limit` (1-5000, default 2000), `skip` (>= 0) | GeoJSON `FeatureCollection` |
+| `amenities` | `GET /api/amenities/types` | | Sorted list of distinct `amenity` values |
+| `stats` | `GET /api/stats/by-amenity` | `canton` | `[{"amenity", "count"}]`, descending |
+| `stats` | `GET /api/stats/by-canton` | `type` | `[{"canton", "count"}]`, descending |
 
-#### Services (Business Logic)
+Invalid parameters answer `400` with `{"error": ...}`. `type` and `canton` must match `[A-Za-z0-9_-]{1,64}` (`validation.is_safe_identifier`). Unknown routes and unhandled exceptions also answer with JSON (`404`/`500`), registered in `create_app`.
 
-| Function | Inputs | Output | Purpose |
-|----------|--------|--------|---------|
-| `find_amenities()` | db, bbox, amenity_type, limit | `list[dict]` | Query MongoDB with spatial/type filters |
-| `to_geojson()` | amenities list | `dict` | Transform to GeoJSON FeatureCollection |
-| `count_by_amenity()` | db, canton (optional) | `list[dict]` | Aggregation pipeline: group by amenity |
-| `count_by_canton()` | db, amenity_type (optional) | `list[dict]` | Aggregation pipeline: group by canton |
+#### Services (`services/amenity_service.py`)
 
-#### Models (Schema)
+| Function | Purpose |
+|----------|---------|
+| `find_amenities(db, bbox, amenity_type, limit, skip)` | `find` with optional `$geoWithin`/`$box` and `amenity` filter |
+| `to_geojson(amenities)` | `FeatureCollection`; drops documents without coordinates; hides `location`, `load_id` and `schema_version` from the properties |
+| `count_by_amenity(db, canton)` | Aggregation grouped by `amenity` |
+| `count_by_canton(db, amenity_type)` | Aggregation grouped by `canton` |
+
+#### Models
+
+`models/amenity.py` documents the expected document shape (`REQUIRED_FIELDS`, `build_amenity_doc`, `is_valid`). Nothing imports it at the moment: the loader builds documents itself in `feature_to_document`, so treat it as a schema reference.
+
+#### Extensions and config
 
 | Item | Description |
 |------|-------------|
-| `REQUIRED_FIELDS` | Set of mandatory document keys: {osm_id, type, amenity, location} |
-| `build_amenity_doc()` | Constructor: transforms raw OSM data to MongoDB document |
-| `is_valid()` | Validator: checks required fields present |
+| `init_mongo(app)` | Creates the `MongoClient` (short server-selection timeout, so a missing database fails fast) and attaches `app.db` |
+| `get_db(app=None)` | Returns the database of the current app |
 
-#### Extensions (Infrastructure)
+| Class | `FLASK_ENV` | Notes |
+|-------|-------------|-------|
+| `DevelopmentConfig` | `development` | `DEBUG=True`; `SECRET_KEY` falls back to a dev value |
+| `ProductionConfig` | `production` (default) | `DEBUG=False`; **no `SECRET_KEY` default: `create_app` raises if it is missing** |
+| `TestingConfig` | `testing` | Fixed test secret and test database; the test suite overrides `MONGO_URI` with a container |
 
-| Item | Description |
-|------|-------------|
-| `mongo_client` | Global PyMongo MongoClient singleton |
-| `init_mongo(app)` | Attach DB instance to Flask app on startup |
-| `get_db(app=None)` | Retrieve current app's database |
-
-#### Config (Environment)
-
-| Class | Environment | DEBUG | Purpose |
-|-------|-------------|-------|---------|
-| `DevelopmentConfig` | `FLASK_ENV=development` | True | Reload on file change, error page |
-| `ProductionConfig` | `FLASK_ENV=production` | False | Optimized, minimal logging |
-| `TestingConfig` | `FLASK_ENV=testing` | N/A | Separate test DB, mocked credentials |
+Environment variables: `SECRET_KEY`, `MONGO_URI`, `MONGO_DB_NAME`, `FLASK_ENV`, plus `PORT` and `WEB_CONCURRENCY` for the container.
 
 ---
 
 ### Layer 3: Database (MongoDB)
 
-#### Collection: `amenities`
+Database `osm`, collection `amenities` (local MongoDB container, or Atlas in production).
 
-| Field | Type | Index | Purpose |
-|-------|------|-------|---------|
-| `osm_id` | Int | — | Unique OpenStreetMap identifier |
-| `type` | String | — | "node" or "way" |
-| `amenity` | String | ✅ ASC | Amenity type (restaurant, fountain, etc.) |
-| `name` | String | — | Human-readable name (optional) |
-| `canton` | String | ✅ ASC (compound) | Swiss canton abbreviation (optional) |
-| `location` | GeoJSON Point | ✅ 2DSPHERE | `{type: "Point", coordinates: [lon, lat]}` |
-| `tags` | Object | — | Raw OSM tags (cuisines, opening_hours, etc.) |
+| Field | Type | Notes |
+|-------|------|-------|
+| `osm_id` | Int | OSM id; unique together with `type` |
+| `type` | String | `node`, `way` or `relation` |
+| `amenity` | String | `drinking_water`, `water_point`, `bar`, `pub`, `cafe`, `restaurant`, `supermarket` |
+| `category` | String | `main` (drinking water sources) or `fallback` |
+| `name` | String / null | |
+| `canton` | String | Two-letter code from the per-canton fetch (e.g. `ZH`) |
+| `location` | GeoJSON Point | `{type: "Point", coordinates: [lon, lat]}` |
+| `tags` | Object | Whitelisted OSM tags only |
+| `schema_version` | Int | Currently `1` |
+| `load_id` | Int | Unix time of the load that wrote the document (used to prune old data) |
 
-**Indexes:**
-```javascript
-db.amenities.createIndex({ "location": "2dsphere" })           // Geospatial
-db.amenities.createIndex({ "amenity": 1 })                     // Type filtering
-db.amenities.createIndex({ "canton": 1, "amenity": 1 })        // Stats queries
-```
+Indexes (created by `load_to_mongo.py`): unique `(type, osm_id)`, `location` 2dsphere, `amenity`, `category`, `(canton, amenity)`.
 
 ---
 
-### Layer 4: Data Import Pipeline
+### Layer 4: Data import (`backend/data_import/`)
 
-Committed GeoJSON snapshot, loaded into MongoDB by one loader (local and Atlas).
+A committed GeoJSON snapshot, loaded into MongoDB by one loader (local and Atlas).
 
 | Step | Input | Tool | Output | Operation |
 |------|-------|------|--------|-----------|
-| Fetch (rare) | Overpass API | `requests` | `data/amenities.geojson.gz` | One query per canton and type, joined |
-| Load | snapshot | `pymongo` | MongoDB collection | Upsert by (type, osm_id), prune old loads, create indexes |
+| Fetch (rare) | Overpass API (`overpass.osm.ch`, fallback `overpass-api.de`) | `fetch_osm.py` | `data/amenities.geojson.gz` | One query per canton and amenity type (26 x 7), joined and de-duplicated, resumable via `data/.fetch_cache/` |
+| Load | snapshot | `load_to_mongo.py` | MongoDB collection | Upsert by (type, osm_id), prune documents from older loads, create indexes |
 
--------|-------|------|--------|-----------|
-| 1. Download | URL (Geofabrik) | `requests` + `tqdm` | `.osm.pbf` (binary) | HTTP GET with progress bar |
-| 2. Extract | `.osm.pbf` | `osmium` (C++) | `.jsonl` (text) | Parse + filter on `amenity` tag |
-| 3. Load | `.jsonl` | `pymongo` | MongoDB collection | Batch insert + create indexes |
-
-**Docker Mount Points:**
-- `/data/` volume shared between stages and MongoDB
+`amenity_types.py` is the shared list of types and tags. Local load: `docker compose --profile seed run --rm seed`. See the [runbook](deployment/runbook.md).
 
 ---
 
-## Component Relationships
+### Layer 5: Build, CI and deployment
+
+| Piece | Purpose |
+|-------|---------|
+| `backend/Dockerfile` | Builder stage (uv) and slim runtime stage; copies `frontend/` to `/frontend`; gunicorn on `$PORT` |
+| `docker-compose.yml` / `.override.yml` | Local services; the override gives hot reload |
+| `.github/workflows/ci.yml` | `test` (pytest) and `docker` (compose config, dev and production image builds, smoke test) |
+| `render.yaml` | Render web service, deploys `main` after CI passes |
+| Branch protection | `main` requires a PR and the `test` and `docker` checks |
+
+---
+
+## Request flow
 
 ```
-┌──────────────────────────────────────────────────────┐
-│  User Browser                                        │
-│  ┌──────────────────────────────────────────────┐  │
-│  │  index.html (Jinja2 rendered HTML)          │  │
-│  │  app.js ──→ fetch("/api/amenities")        │  │
-│  │  map.js ──→ fetch("/api/stats/by-cantons") │  │
-│  │  charts.js ──→ render chart                │  │
-│  └──────────────────────────────────────────────┘  │
-└──────────────────────────────────────────────────────┘
-                       │ HTTP/JSON
-                       ↓
-┌──────────────────────────────────────────────────────┐
-│  Flask Application (create_app)                      │
-│  ┌──────────────────────────────────────────────┐  │
-│  │ Routes Layer                                 │  │
-│  │ ├─ GET / ──→ pages_bp.index()               │  │
-│  │ ├─ GET /api/amenities ──→ amenities_bp     │  │
-│  │ ├─ GET /api/amenities/types ──→ amenities  │  │
-│  │ ├─ GET /api/stats/by-amenity ──→ stats_bp  │  │
-│  │ └─ GET /api/stats/by-canton ──→ stats_bp   │  │
-│  └──────────────────────────────────────────────┘  │
-│           ↓ invoke                                  │
-│  ┌──────────────────────────────────────────────┐  │
-│  │ Services Layer                               │  │
-│  │ ├─ find_amenities()                          │  │
-│  │ ├─ to_geojson()                              │  │
-│  │ ├─ count_by_amenity()                        │  │
-│  │ └─ count_by_canton()                         │  │
-│  └──────────────────────────────────────────────┘  │
-│           ↓ query                                   │
-│  ┌──────────────────────────────────────────────┐  │
-│  │ Extensions Layer                             │  │
-│  │ └─ get_db() ──→ mongo_client[db_name]       │  │
-│  └──────────────────────────────────────────────┘  │
-└──────────────────────────────────────────────────────┘
-                       │ PyMongo
-                       ↓
-┌──────────────────────────────────────────────────────┐
-│  MongoDB                                             │
-│  Database: osm                                       │
-│  Collection: amenities (indexed, geospatial ready)  │
-└──────────────────────────────────────────────────────┘
+Browser ──GET /──▶ Flask (pages.index) ──▶ index.html + static JS/CSS
+Browser ──GET /api/...──▶ routes (validate params) ──▶ amenity_service ──▶ MongoDB
+                          └── JSON / GeoJSON ◀──────────────────────────────┘
+Render/Docker ──GET /health──▶ pages.health ──▶ MongoDB ping
 ```
 
 ---
 
-## Quick Reference: How to Add a Feature
+## Quick reference: adding a filter
 
-### Example: Add a new amenity filter "by price range"
+Example: filter by `category`.
 
-**Step 1: Update Models** (`models/amenity.py`)
-```python
-def build_amenity_doc(..., price_range=None):
-    return {
-        # existing fields...
-        "price_range": price_range,  # e.g., "$$", "$$$"
-    }
-```
-
-**Step 2: Update Service** (`services/amenity_service.py`)
-```python
-def find_amenities(db, bbox=None, amenity_type=None, price_range=None, limit=2000):
-    query = {}
-    # existing filters...
-    if price_range:
-        query["price_range"] = price_range
-    return list(db.amenities.find(query).limit(limit))
-```
-
-**Step 3: Update Route** (`routes/amenities.py`)
-```python
-@amenities_bp.get("")
-def list_amenities():
-    # existing code...
-    price_range = request.args.get("price_range")
-    amenities = amenity_service.find_amenities(
-        db, bbox=bbox, amenity_type=amenity_type, price_range=price_range
-    )
-    return jsonify(amenity_service.to_geojson(amenities))
-```
-
-**Step 4: Update Frontend** (`js/app.js`)
-```javascript
-// Add price range parameter to fetch
-const params = new URLSearchParams();
-params.append('price_range', selectedPrice);  // from UI dropdown
-const response = await fetch(`/api/amenities?${params}`);
-```
-
-**Step 5: Create Index** (after data import)
-```javascript
-db.amenities.createIndex({ "price_range": 1 })
-```
+1. **Service** (`services/amenity_service.py`): add a `category` argument to `find_amenities` and `query["category"] = category`.
+2. **Route** (`routes/amenities.py`): read `request.args.get("category")`, validate with `is_safe_identifier`, pass it on.
+3. **Tests** (`backend/tests/test_routes.py`): add a case using the `seed_amenities` fixture (`conftest.py`).
+4. **Index**: `category` is already indexed by the loader.
+5. **Frontend**: add the parameter to the request in `app.js` once the frontend is aligned with the API.
 
 ---
 
-## Component Maturity
+## Component status
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| Backend routes | ✅ Stable | Clean, RESTful, well-tested (in practice) |
-| Services layer | ✅ Stable | Query/aggregation logic centralized |
-| Database schema | ✅ Stable | GeoJSON Point, proper indexes |
-| Frontend JS | ✅ Stable | Vanilla JS, no framework complexity |
-| Data import pipeline | ✅ Stable | Committed snapshot + idempotent loader, same path for local and Atlas |
-| Configuration | ✅ Stable | Env-based, 12-factor compliant |
-| Docker setup | ✅ Stable | Multi-stage, health checks, compose ready |
+| Backend routes and services | Working | Validated parameters, JSON errors, 59 tests (unit + integration) |
+| Database and loader | Working | 45,035 documents in Atlas; idempotent load |
+| Docker, CI, deployment | Working | Merge to `main` -> CI -> Render deploy |
+| Frontend | **Needs update** | Calls an API that no longer exists and expects an array (see above) |
+| Nearest-point search and fallbacks | Not started | Planned: `/api/nearest` |
 
 ---
 
-## Common Operations Reference
+## Common operations
 
-### Local Development
 ```bash
-# Start dev stack with hot reload
+# Dev stack with hot reload
 docker compose up
-
-# View logs
 docker compose logs -f web
 
-# Exec into running container
-docker compose exec web bash
-```
-
-### Data Import
-```bash
 # Load the committed snapshot into the local MongoDB
 docker compose --profile seed run --rm seed
+
+# Tests
+uv run --project backend/app pytest -q
+
+# Inspect the local database
+docker compose exec mongo mongosh -u admin -p changeme --authenticationDatabase admin osm --eval "db.amenities.countDocuments()"
 ```
-
-### Database Inspection
-```bash
-# Connect to MongoDB
-docker compose exec mongo mongosh -u admin -p changeme
-
-# In mongosh shell:
-use osm
-db.amenities.countDocuments()
-db.amenities.findOne()
-db.amenities.getIndexes()
-```
-
----
-
-## Standards Implemented
-
-✅ **Layered Architecture:** Routes → Services → DB  
-✅ **Separation of Concerns:** Models, services, routes in distinct modules  
-✅ **REST API:** Proper HTTP verbs, JSON, GeoJSON standard  
-✅ **Database:** Geospatial indexes, aggregation pipelines, bulk ops  
-✅ **Configuration:** Environment-based, no hardcoded secrets  
-✅ **Container:** Multi-stage builds, health checks, Docker Compose  
-✅ **Data loading:** Idempotent snapshot loader (upsert + prune), shared by local and Atlas  
-
-⚠️ **Areas to Enhance (see standards_review.md):**
-- Type hints
-- Docstrings & comments
-- Input validation
-- Logging (vs. print)
-- Test coverage
-- API documentation

@@ -92,7 +92,7 @@ Use this workflow for Python implementation and review work. Prefer the smallest
 - Mock network, database, clock, and other external systems at their boundary. Verify the contract that matters, but do not mock the unit's own logic or build mocks that merely reproduce the implementation.
 - Cover the happy path, boundary values, malformed input, empty input, duplicate input, and expected exceptions where relevant. Assert exact domain results or important fields, not only truthiness or absence of errors.
 - Keep tests deterministic: control time, randomness, filesystem paths, environment variables, and external clients explicitly. Add a regression test for every bug fix.
-- Run a focused test after each local change, for example `pytest tests/test_import_data.py -q`, then run the complete suite with `pytest` before finishing. Use the repository's documented wrapper, such as `uv run pytest`, when one exists.
+- Run a focused test after each local change, for example `uv run --project backend/app pytest backend/tests/test_load_to_mongo.py -q`, then run the complete suite with `pytest` before finishing. Use the repository's documented wrapper, such as `uv run pytest`, when one exists.
 
 ## Common antipatterns
 

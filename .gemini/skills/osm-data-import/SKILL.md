@@ -1,14 +1,16 @@
 ---
 name: osm-data-import
-description: Import, validate, and transform OpenStreetMap drinking-water data for this project.
+description: Fetch, validate, and load OpenStreetMap amenity data (drinking water and fallbacks) for this project.
 ---
 
 # OSM Data Import
 
-Use this skill when changing the OSM import format, normalization, indexes, or geographic enrichment.
+Use this skill when changing the amenity types, the Overpass fetch, the snapshot format, the loader, or the indexes.
 
-1. Confirm the input is Overpass JSON with an `elements` array.
-2. Preserve OSM IDs and GeoJSON `[longitude, latitude]` coordinate order.
-3. Keep only supported amenities unless the feature explicitly expands the amenity set.
-4. Update importer tests for new tag mappings.
-5. Run `uv run pytest` after changes.
+1. The data flow is: `backend/data_import/fetch_osm.py` (Overpass, one query per canton and type) -> `data/amenities.geojson.gz` (GeoJSON `FeatureCollection`, committed) -> `backend/data_import/load_to_mongo.py` (MongoDB, local or Atlas).
+2. Change which types are loaded only in `backend/data_import/amenity_types.py` (`MAIN_TYPES`, `FALLBACK_TYPES`, `classify()`, `TAG_WHITELIST`); the fetch script and loader both use it.
+3. Preserve OSM IDs and GeoJSON `[longitude, latitude]` order. Documents are unique by (`type`, `osm_id`); keep `category`, `canton`, `schema_version` and `load_id` consistent with `docs/components.md`.
+4. The loader must stay idempotent: upsert by (`type`, `osm_id`), then prune documents with a different `load_id`. It must work for both a local MongoDB and Atlas through `MONGO_URI` / `MONGO_DB_NAME`.
+5. Be gentle with Overpass: small queries, a descriptive `User-Agent`, backoff on 429/5xx, no retry loops. `data/.fetch_cache/` makes an interrupted fetch resumable.
+6. Update the tests (`backend/tests/test_amenity_types.py`, `test_fetch_osm.py`, `test_load_to_mongo.py`, fixture `fixtures/sample_amenities.geojson`) and run `uv run --project backend/app pytest`.
+7. Never write to the production Atlas database without the user's explicit go-ahead; follow `docs/deployment/runbook.md`.

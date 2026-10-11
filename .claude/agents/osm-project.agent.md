@@ -24,28 +24,31 @@ Follow `README.md` and the documentation in `docs/`.
 
 ## Project boundaries
 
-- `server/__init__.py`: Flask application factory, extension setup, blueprint registration, and teardown.
-- `server/config.py`: environment-backed configuration.
-- `server/routes.py`: HTTP input validation and response contracts.
-- `server/services.py`: reusable query and business logic.
-- `server/database.py`: MongoDB client lifecycle and database access.
-- `scripts/import_data.py`: OSM parsing, normalization, and index creation.
-- `templates/` and `static/`: browser presentation and client-side behavior.
+- `backend/app/__init__.py`: Flask application factory (`create_app`), CORS, blueprint registration, JSON error handlers.
+- `backend/app/config.py`: environment-backed configuration (`FLASK_ENV`, `SECRET_KEY`, `MONGO_URI`, `MONGO_DB_NAME`).
+- `backend/app/routes/`: HTTP input validation and response contracts (`pages.py`, `amenities.py`, `stats.py`); `backend/app/validation.py` holds the parameter validators.
+- `backend/app/services/amenity_service.py`: reusable query, aggregation and GeoJSON logic.
+- `backend/app/extensions.py`: MongoDB client lifecycle and database access.
+- `backend/data_import/`: `amenity_types.py` (main and fallback types, tag whitelist), `fetch_osm.py` (Overpass fetch, rare), `load_to_mongo.py` (snapshot loader).
+- `frontend/templates/` and `frontend/static/`: browser presentation and client-side behavior.
+- `render.yaml`, `backend/Dockerfile`, `docker-compose*.yml`, `.github/workflows/ci.yml`: deployment and CI; see `docs/deployment/runbook.md`.
 
 Keep these responsibilities separate. Do not create database clients in routes or move business logic into templates or browser JavaScript.
 
 ## Data invariants
 
-- Preserve OSM IDs.
-- Store GeoJSON coordinates as `[longitude, latitude]`.
-- Keep raw Overpass exports under `data/`; do not commit imported JSON files.
-- Treat `addr:state` as provisional canton data; do not describe canton statistics as authoritative without spatial assignment.
+- Preserve OSM IDs; documents are unique by (`type`, `osm_id`).
+- Store GeoJSON coordinates as `[longitude, latitude]` in `location`.
+- The app data is the committed snapshot `data/amenities.geojson.gz`; other raw exports under `data/` are not committed. Refresh it with `backend/data_import/fetch_osm.py`.
+- Main types are `drinking_water` and `water_point`; fallbacks are `bar`, `pub`, `cafe`, `restaurant`, `supermarket` (`shop=supermarket`). Change the list only in `amenity_types.py`.
+- `canton` comes from the per-canton Overpass queries (area `ISO3166-2=CH-XX`), not from `addr:state`.
+- Never commit secrets or `.env.local`; `MONGO_URI` for production lives only in the Render dashboard.
 
 ## Development and validation
 
 - Use Python 3.12 through uv.
 - Run commands with `uv run`.
-- Run focused tests first, then `uv run pytest` after Python, Flask, importer, or data changes.
+- Run focused tests first, then `uv run --project backend/app pytest` after Python, Flask, importer, or data changes.
 - For frontend changes, perform a browser or manual smoke check of the affected page and API integration.
 - Inspect `git diff` and `git status` before finishing.
 - Preserve unrelated user changes. Do not overwrite the Claude and Gemini customization files unless the requested change targets them.
