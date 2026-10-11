@@ -5,7 +5,7 @@ from typing import Iterator
 import pytest
 
 _root = Path(__file__).parents[2]
-# Needed for `import backend.*` (e.g. backend.app, backend.scripts)
+# Needed for `import backend.*` (e.g. backend.app, backend.data_import)
 sys.path.insert(0, str(_root))
 # Needed for `from app.* import ...` used internally by backend/app
 sys.path.insert(0, str(_root / "backend"))
@@ -80,6 +80,7 @@ def _app(_test_config):
     collection = flask_app.db.amenities
     collection.create_index([("location", "2dsphere")])
     collection.create_index("amenity")
+    collection.create_index("category")
     collection.create_index([("canton", 1), ("amenity", 1)])
     return flask_app
 

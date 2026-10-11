@@ -39,22 +39,24 @@ services:
       retries: 3
       start_period: 10s
 
-  data_import:
+  # Loads the GeoJSON snapshot (data/amenities.geojson.gz) into the local mongo.
+  # Run: docker compose --profile seed run --rm seed
+  seed:
     build:
       context: .
-      dockerfile: ./backend/data_import/Dockerfile
+      dockerfile: backend/Dockerfile
       target: runtime
-    profiles: ["import"]   # only runs via: docker compose --profile import up
+    profiles: ["seed"]
     depends_on:
       mongo:
         condition: service_healthy
     environment:
       - MONGO_URI=${MONGO_URI:-mongodb://${MONGO_INITDB_ROOT_USERNAME:-admin}:${MONGO_INITDB_ROOT_PASSWORD:-changeme}@mongo:27017/osm?authSource=admin}
       - MONGO_DB_NAME=${MONGO_DB_NAME:-osm}
-      - GEOFABRIK_URL=${GEOFABRIK_URL:-https://download.geofabrik.de/europe/switzerland-latest.osm.pbf}
     volumes:
-      - osm_data:/data
+      - ./backend/data_import:/app/data_import:ro
+      - ./data:/data:ro
+    command: ["python", "-m", "data_import.load_to_mongo", "/data/amenities.geojson.gz"]
 
 volumes:
   mongo_data:
-  osm_data:

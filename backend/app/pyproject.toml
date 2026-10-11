@@ -12,8 +12,6 @@ dependencies = [
     "pytest>=8.4.2",
     "python-dotenv>=1.0,<2",
     "requests>=2.32",
-    "osmium>=3.7",
-    "tqdm>=4.66",
 ]
 
 [dependency-groups]

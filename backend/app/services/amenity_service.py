@@ -4,6 +4,9 @@ from typing import Any
 
 from pymongo.database import Database
 
+# Stored for the loader/migrations, not part of the API contract.
+_INTERNAL_FIELDS = {"location", "load_id", "schema_version"}
+
 
 def find_amenities(
     db: Database,
@@ -40,7 +43,7 @@ def to_geojson(amenities: list[dict[str, Any]]) -> dict[str, Any]:
                 "type": "Feature",
                 "geometry": {"type": "Point", "coordinates": coords},
                 "properties": {
-                    k: v for k, v in a.items() if k != "location"
+                    k: v for k, v in a.items() if k not in _INTERNAL_FIELDS
                 },
             }
         )

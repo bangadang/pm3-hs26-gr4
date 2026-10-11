@@ -226,3 +226,6 @@ __marimo__/
 # Local secrets (e.g. Atlas connection strings)
 .env.local
 *.env.local
+
+# Resumable Overpass fetch cache
+data/.fetch_cache/
