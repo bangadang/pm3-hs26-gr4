@@ -32,6 +32,15 @@ def test_index_uses_frontend_template_and_static_assets(client):
     assert client.get("/static/css/style.css").status_code == 200
 
 
+def test_index_has_the_elements_the_scripts_need(client):
+    html = client.get("/").get_data(as_text=True)
+
+    for element_id in ("map", "type-select", "status", "canton-chart"):
+        assert f'id="{element_id}"' in html
+    for script in ("js/map.js", "js/charts.js", "js/app.js"):
+        assert client.get(f"/static/{script}").status_code == 200
+
+
 def test_amenities_rejects_non_numeric_bbox(client):
     response = client.get("/api/amenities?bbox=bad,input,here,oops")
 

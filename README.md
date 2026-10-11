@@ -4,8 +4,6 @@ A Flask, MongoDB, Leaflet, and Chart.js application for discovering OSM drinking
 
 **Live:** https://osm-drinking-water.onrender.com (free tier: the first request after an idle period can take about a minute while the service wakes up).
 
-> **Status:** the API, data and deployment work; the browser frontend still calls an older API, so the map and chart do not load yet. See [docs/quality_summary.md](docs/quality_summary.md).
-
 ## Running the app
 
 There are three setups. All use the same Dockerfile (`backend/Dockerfile`, build context = repo root) and the same environment variables (see `.env.example`).

@@ -103,13 +103,13 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 
 ### Frontend: `frontend/`
 
-- `templates/index.html`: page with a map section and a statistics section; loads jQuery, Leaflet, Chart.js, then `map.js`, `charts.js`, `app.js`.
-- `app.js`: on load requests `/api/amenities` and `/api/stats?group_by=city`, then calls `renderMap` and `renderCityChart`.
-- `map.js`: Leaflet map centered on Switzerland (zoom 8) with OSM tiles; a marker with a name popup per entry.
-- `charts.js`: Chart.js bar chart (`name` / `count` items).
+- `templates/index.html`: page with a type dropdown, a status line, the map and a statistics section; loads jQuery, Leaflet, Chart.js, then `map.js`, `charts.js`, `app.js`.
+- `app.js`: fills the dropdown from `/api/amenities/types` (default `drinking_water`); loads the points of the visible area from `/api/amenities?type=&bbox=&limit=5000` on load, on every pan/zoom and when the type changes; loads `/api/stats/by-canton?type=` for the chart; shows a status line (counts, "zoom in" when the limit is reached) and an error message when a request fails.
+- `map.js`: Leaflet map centered on Switzerland (zoom 8) with OSM tiles; circle markers coloured by `category` (blue `main`, orange `fallback`); popups are built from text nodes because OSM names are user data.
+- `charts.js`: Chart.js bar chart of points per canton.
 - `static/css/style.css`: layout and styling.
 
-The frontend does not currently match the API; see Known issues.
+The frontend is deliberately simple (no framework, no clustering). It was checked in a headless browser against the seeded local stack: dropdown, viewport loading, popups, chart and error-free console.
 
 ### Data pipeline: `backend/data_import/`
 
@@ -127,7 +127,7 @@ Current snapshot: 45,035 features (15,217 main, 29,818 fallback), all 26 cantons
 
 ### Query flow
 1. Browser loads `GET /` and receives `index.html` and the static assets.
-2. The scripts request the API (see Known issues for what currently happens).
+2. `app.js` loads the types, then the points of the visible area and the canton statistics from the API.
 3. Routes validate parameters and call `amenity_service`.
 4. The service queries MongoDB (geospatial filter, aggregation) and the route returns JSON or GeoJSON.
 
@@ -162,8 +162,8 @@ Current snapshot: 45,035 features (15,217 main, 29,818 fallback), all 26 cantons
 
 ## Known issues
 
-1. **Frontend and API are out of sync.** `app.js` requests `/api/stats?group_by=city`, which does not exist (the stats endpoints are `/api/stats/by-amenity` and `/api/stats/by-canton`), and `renderMap` expects an array while `/api/amenities` returns a GeoJSON `FeatureCollection`. As a result the live page does not draw the map or the chart. The backend and data are fine. Fix: read `features` from the response, use `/api/stats/by-canton`, adapt `renderCityChart` to `{canton, count}`.
-2. **Only 2,000 features per request by default** (maximum 5,000), while there are 15,217 main points. The map needs viewport-based loading (`bbox`) or clustering.
+1. **The map shows at most 5,000 points per view** (API maximum), while there are 15,217 main points. Zoomed out, the status line asks the user to zoom in; clustering or server-side thinning would remove that limit.
+2. **No frontend tests.** The frontend is only covered by a template smoke test (`test_index_has_the_elements_the_scripts_need`) and manual or headless-browser checks.
 3. **`/health` includes the database.** A MongoDB outage makes Render restart the service. This is intended to stop broken deploys, but a plain liveness route could be added.
 4. **`models/amenity.py` is unused.** It documents the schema but nothing imports it.
 5. **Free-tier behaviour.** Render's free instance sleeps when idle (the first request can take about a minute); Atlas M0 has no managed backups and pauses after long inactivity.
@@ -172,8 +172,7 @@ Current snapshot: 45,035 features (15,217 main, 29,818 fallback), all 26 cantons
 
 ## Future extensions
 
-1. Fix the frontend and show fallbacks distinctly from main points (`category`).
-2. `/api/nearest?lat&lon&radius`: nearest main point within a radius, otherwise nearest fallbacks, with straight-line distance and route.
-3. Viewport loading or marker clustering for the map.
-4. Migration scaffolding using `schema_version`, and a backup routine for Atlas.
-5. More amenity types (toilets) through `amenity_types.py` and a snapshot refresh.
+1. `/api/nearest?lat&lon&radius`: nearest main point within a radius, otherwise nearest fallbacks, with straight-line distance and route.
+2. Marker clustering for the map and a fallback layer toggle.
+3. Migration scaffolding using `schema_version`, and a backup routine for Atlas.
+4. More amenity types (toilets) through `amenity_types.py` and a snapshot refresh.
