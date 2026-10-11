@@ -33,8 +33,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate docker-compose config
-        run: docker compose config --quiet
+      - name: Validate docker-compose config (dev and demo)
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml config --quiet
 
-      - name: Build web image
+      - name: Build dev image (compose + override)
         run: docker compose build web
+
+      # Same Dockerfile, target and context as render.yaml.
+      - name: Build production image
+        run: docker build -f backend/Dockerfile --target runtime -t osm-web:ci .
+
+      - name: Smoke-test production image
+        run: |
+          docker run -d --name web -e PORT=10000 -e SECRET_KEY=ci -p 10000:10000 osm-web:ci
+          for i in $(seq 1 15); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:10000/ || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          docker logs web
+          exit 1
