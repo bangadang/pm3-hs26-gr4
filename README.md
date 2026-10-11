@@ -2,6 +2,8 @@
 
 A Flask, MongoDB, Leaflet, and Chart.js application for discovering OSM drinking-water points in Switzerland.
 
+**Live:** https://osm-drinking-water.onrender.com (free tier: the first request after an idle period can take about a minute while the service wakes up).
+
 ## Running the app
 
 There are three setups. All use the same Dockerfile (`backend/Dockerfile`, build context = repo root) and the same environment variables (see `.env.example`).
@@ -62,6 +64,17 @@ MONGO_URI="<atlas uri>" MONGO_DB_NAME=osm uv run --project backend/app python -m
 Never commit credentials. `.env` and `.env.local` are git-ignored.
 
 See [docs/architecture/architecture.md](docs/architecture/architecture.md) and [docs/architecture/plan.md](docs/architecture/plan.md) for the current design and next steps.
+
+## Deployment
+
+Production runs on [Render](https://render.com) (defined in `render.yaml`) with the data in MongoDB Atlas. Merging a pull request into `main` deploys it:
+
+1. Open a pull request. CI (`.github/workflows/ci.yml`) runs the tests and builds the Docker images.
+2. `main` is protected: a PR is required and the `test` and `docker` checks must pass before merging.
+3. After the merge, CI runs on `main` and Render deploys the new commit once those checks pass (`autoDeployTrigger: checksPass`).
+4. Render waits for `/health` (it pings MongoDB) before switching traffic.
+
+Secrets (`MONGO_URI`) live only in the Render dashboard; Atlas must allow Render's outbound IP ranges. To roll back, open the service in Render, go to **Deploys** and redeploy an earlier build. Loading or refreshing the data is described in [docs/deployment/runbook.md](docs/deployment/runbook.md).
 
 ## Tests
 
