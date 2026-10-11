@@ -300,21 +300,25 @@ contract.
 
 ## Deployment Notes
 
+Production deploys to **Render.com** (free tier, Docker build) talking to **MongoDB Atlas** (free M0, Frankfurt). Pushes to `main` auto-deploy. The step-by-step setup, operational runbook, and decision log live under [docs/deployment/](../deployment/).
+
 - **Backend container:** Multi-stage build; runtime image ~49MB
   - Base: `python:3.12-slim`
   - No build tools in runtime stage
-  - Healthcheck: HTTP GET to Flask (or can add `/health` endpoint)
+  - Healthcheck: `GET /health` (also pings MongoDB)
+  - Build context is the repo root so the Dockerfile can `COPY frontend/` into the image
 
 - **Data import container:** Multi-stage build; runtime image ~49MB
   - Osmium + MongoDB drivers only; no source code or dev tools
   - Volumes: `/data/` for PBF and JSONL files
+  - **Dev-only** — in production, data is loaded ad-hoc from a dev machine via `backend/scripts/import_data.py` pointed at the Atlas URI
 
 - **Production considerations:**
   - Set `FLASK_ENV=production` (DEBUG=False)
-  - Change `SECRET_KEY` from default
-  - Use strong MongoDB credentials
-  - MongoDB should not be exposed to public internet (bind to localhost)
-  - Reverse proxy (nginx) in front of Flask for TLS, compression, static caching
+  - `SECRET_KEY` is auto-generated per environment (Render) or set via env var (`create_app` refuses to boot without it)
+  - MongoDB credentials rotate via Atlas → Database Access; see `docs/deployment/runbook.md`
+  - CORS origins locked down to the deployed URL via `CORS_ORIGINS` env var
+  - Render handles TLS termination; no need to run nginx in front
 
 ---
 
