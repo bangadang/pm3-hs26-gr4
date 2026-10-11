@@ -23,8 +23,10 @@ def test_to_document_maps_drinking_water_node():
         }
     )
 
-    assert document["geometry"]["coordinates"] == [8.54, 47.37]
-    assert document["properties"]["addr_city"] == "Zurich"
+    assert document["location"]["coordinates"] == [8.54, 47.37]
+    assert document["type"] == "node"
+    assert document["name"] == "Test Fountain"
+    assert document["tags"]["addr:city"] == "Zurich"
 
 
 def test_to_document_ignores_other_nodes():
@@ -72,5 +74,5 @@ def test_import_file_creates_indexes(mongo_container):
         client.drop_database(db_name)
 
     index_keys = {name for name in indexes if name != "_id_"}
-    assert "geometry_2dsphere" in index_keys
+    assert "location_2dsphere" in index_keys
     assert "amenity_1" in index_keys

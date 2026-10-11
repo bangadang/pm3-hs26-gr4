@@ -1,0 +1,18 @@
+# Build context is the repo root (see backend/Dockerfile). Keep it small
+# and keep secrets out of image layers.
+.git/
+.github/
+.claude/
+.gemini/
+.pytest_cache/
+.ruff_cache/
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/.env
+**/.env.*
+!**/.env.example
+data/
+docs/
+*.pbf
+backend/tests/
