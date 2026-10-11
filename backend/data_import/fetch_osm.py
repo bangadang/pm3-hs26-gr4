@@ -28,7 +28,15 @@ from .amenity_types import FALLBACK_TYPES, MAIN_TYPES, classify, trim_tags
 
 log = logging.getLogger(__name__)
 
-OVERPASS_URL = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+# Tried in turn, so a failing server is replaced by the next one on each retry.
+# The Swiss community instance only serves Switzerland and is usually much
+# faster and calmer than the main one; override with OVERPASS_URL (comma-separated).
+OVERPASS_URLS = tuple(
+    os.environ.get(
+        "OVERPASS_URL",
+        "https://overpass.osm.ch/api/interpreter,https://overpass-api.de/api/interpreter",
+    ).split(",")
+)
 USER_AGENT = (
     "pm3-hs26-gr4-drinking-water-finder/1.0 "
     "(ZHAW PM3 student project; one-off snapshot of Swiss drinking water and "
@@ -93,15 +101,16 @@ def element_to_feature(element: dict[str, Any], canton: str) -> dict[str, Any] |
 def query_overpass(query: str) -> list[dict[str, Any]]:
     """POST a query, retrying with backoff on rate limits and timeouts."""
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        url = OVERPASS_URLS[(attempt - 1) % len(OVERPASS_URLS)]
         response = requests.post(
-            OVERPASS_URL,
+            url,
             data={"data": query},
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
             timeout=240,
         )
         if response.status_code in (429, 502, 503, 504) and attempt < MAX_ATTEMPTS:
             wait = 30 * attempt
-            log.warning("Overpass returned %s, retrying in %ds", response.status_code, wait)
+            log.warning("%s returned %s, retrying in %ds", url, response.status_code, wait)
             time.sleep(wait)
             continue
         response.raise_for_status()
