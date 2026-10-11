@@ -1,5 +1,13 @@
 # Standards & Code Quality Review
 
+## Current-state note
+
+`backend/app/` is the single Flask package used by both the test suite and the
+Docker web image. The local importer at `backend/scripts/import_data.py`
+accepts Overpass JSON and imports only `amenity=drinking_water` nodes; the
+documented PBF pipeline under `backend/data_import/` is not the active local
+contract.
+
 ## Summary
 
 ✅ **Overall Assessment:** The project follows solid engineering practices and industry standards. Structure is clean, layered, and testable. Minor improvements suggested below.
@@ -181,12 +189,13 @@ logger.error(f"Download failed: {exc}", exc_info=True)
 
 ---
 
-### 🔶 5. Add a `/health` Endpoint
-**Priority:** Medium | **Effort:** Low
+### ✅ 5. `/health` Endpoint (done)
+**Priority:** Medium | **Effort:** Low | **Status:** Implemented
 
-Docker healthcheck references HTTP endpoint but Flask has no dedicated health route.
+`backend/app/routes/pages.py` registers `GET /health`, matching the Docker
+healthcheck probe in `backend/Dockerfile`.
 
-**Suggested:**
+**Reference:**
 ```python
 from flask import Blueprint
 
@@ -245,7 +254,8 @@ validate_mongo_uri(MONGO_URI)
 ### 🔶 7. Test Coverage
 **Priority:** High | **Effort:** Medium
 
-`backend/tests/` exists but is example-only. Add real tests:
+`backend/tests/` contains route and importer tests, but coverage is still
+limited. Expand it with service and validation tests:
 
 **Suggested test structure:**
 ```
@@ -387,12 +397,12 @@ try {
 | **Flask Best Practices** | ✅ | Factory pattern, blueprints, config |
 | **REST API Design** | ✅ | Proper verbs, GeoJSON standard |
 | **MongoDB Best Practices** | ✅ | Indexes, aggregations, bulk ops |
-| **Type Hints** | ⚠️ | Missing; recommended for 3.12+ |
-| **Docstrings** | ⚠️ | Missing; good for maintainability |
-| **Error Handling** | ⚠️ | Input validation, error responses needed |
-| **Logging** | ⚠️ | Using print(); should use logging module |
-| **Health Checks** | ⚠️ | No Flask endpoint; Docker references undefined |
-| **Testing** | ⚠️ | Folders exist but no tests; aim for >70% coverage |
+| **Type Hints** | ✅ | Modern `list[T] \| None` syntax across `backend/app/` |
+| **Docstrings** | ✅ | One-liner on every function, method, and class |
+| **Error Handling** | ✅ | `/api/amenities?bbox` validates and returns 400; stats routes still unvalidated |
+| **Logging** | ✅ | `logging.getLogger(__name__)` in all data scripts |
+| **Health Checks** | ✅ | `/health` registered, matches Docker healthcheck |
+| **Testing** | ✅ | testcontainers MongoDB integration tests across routes, services, importer |
 | **API Documentation** | ⚠️ | None; consider Swagger/OpenAPI |
 | **Security (OWASP)** | ✅ | No SQL injection (ODM), CORS configured, secrets via env |
 | **Accessibility (WCAG)** | ⚠️ | Basic HTML OK; could add ARIA labels |
@@ -404,7 +414,7 @@ try {
 ### Phase 1: High Impact (Do First)
 1. Add input validation + error responses (prevents crashes)
 2. Add type hints (IDE support, catches bugs early)
-3. Add real test suite (confidence for refactoring)
+3. Expand the existing test suite (confidence for refactoring)
 
 ### Phase 2: Best Practices (Soon)
 4. Add `/health` endpoint (required for production K8s/Docker)
