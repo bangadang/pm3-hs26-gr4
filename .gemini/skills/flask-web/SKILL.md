@@ -116,7 +116,7 @@ def stats():
 - Keep `MongoClient` creation and closing in the database abstraction. Routes should access the registered database dependency, not construct clients per request.
 - Pass collections or a repository dependency into services so query logic is independently testable.
 - Project boundary: the database object is registered as `app.extensions["mongo_database"]`, and services receive collections such as `database.amenities`.
-- Project data boundary: preserve OSM IDs and GeoJSON coordinate order `[longitude, latitude]`; keep raw import and normalization in `scripts/import_data.py`, not routes.
+- Project data boundary: preserve OSM IDs and GeoJSON coordinate order `[longitude, latitude]`; keep fetching and normalization in `backend/data_import/` (`fetch_osm.py`, `load_to_mongo.py`), not routes.
 - Use projections to avoid returning internal fields such as `_id` when the API does not need them.
 - Validate and allowlist sort, group, and filter fields before constructing MongoDB queries.
 - Add indexes for production query patterns and keep query limits explicit.
@@ -248,7 +248,7 @@ Bad:
 
 ```python
 app = Flask(__name__)
-client = MongoClient(os.environ["MONGODB_URI"])
+client = MongoClient(os.environ["MONGO_URI"])
 
 @app.get("/items")
 def items():

@@ -4,6 +4,8 @@ A Flask, MongoDB, Leaflet, and Chart.js application for discovering OSM drinking
 
 **Live:** https://osm-drinking-water.onrender.com (free tier: the first request after an idle period can take about a minute while the service wakes up).
 
+> **Status:** the API, data and deployment work; the browser frontend still calls an older API, so the map and chart do not load yet. See [docs/quality_summary.md](docs/quality_summary.md).
+
 ## Running the app
 
 There are three setups. All use the same Dockerfile (`backend/Dockerfile`, build context = repo root) and the same environment variables (see `.env.example`).
@@ -78,10 +80,11 @@ Secrets (`MONGO_URI`) live only in the Render dashboard; Atlas must allow Render
 
 ## Tests
 
-```powershell
-$env:PYTHONPATH = "."
-uv run --project backend/app pytest
+```bash
+uv run --project backend/app pytest -q
 ```
+
+Docker must be running for the integration tests (they start a MongoDB container); see `backend/tests/README.md`. CI runs the same command.
 
 ## Docker Operations
 
@@ -172,17 +175,29 @@ MONGO_INITDB_ROOT_USERNAME=admin MONGO_INITDB_ROOT_PASSWORD=secure docker compos
 Common variables:
 - `MONGO_INITDB_ROOT_USERNAME`: MongoDB root user (default: `admin`)
 - `MONGO_INITDB_ROOT_PASSWORD`: MongoDB root password (default: `changeme`)
-- `MONGO_URI`: MongoDB connection string (default: `mongodb://mongo:27017/osm`)
+- `MONGO_URI`: MongoDB connection string (default in compose: built from the root credentials, `mongodb://admin:changeme@mongo:27017/osm?authSource=admin`)
 - `MONGO_DB_NAME`: Database name (default: `osm`)
-- `GEOFABRIK_URL`: URL for OSM data download (default: Switzerland latest)
 - `FLASK_ENV`: Flask environment (default: `production`; `development` in override)
 - `SECRET_KEY`: Flask secret key for sessions (default: `change-this-secret-key`)
 
 ## Project layout
 
-- `backend/` contains the Flask application, MongoDB integration, importer, and backend tests.
-- `backend/app/` is the Flask package (app factory, blueprints, services) used by both the test suite and the Docker web image. Its uv project files (`pyproject.toml`, `uv.lock`) live here.
-- `backend/data_import/` holds the Overpass fetch script and the MongoDB loader.
-- `backend/tests/` holds the pytest + testcontainers integration suite (see `backend/tests/README.md`).
-- `frontend/` contains the Jinja templates and browser assets served by Flask.
-- `data/` contains raw OSM input files and import documentation.
+- `backend/app/` is the Flask package (app factory, blueprints, services, validation) used by the test suite and the Docker web image. Its uv project files (`pyproject.toml`, `uv.lock`) live here.
+- `backend/data_import/` holds the shared amenity type list, the Overpass fetch script and the MongoDB loader.
+- `backend/tests/` holds the pytest suite with testcontainers MongoDB (see `backend/tests/README.md`).
+- `backend/Dockerfile` is the single multi-stage image for all setups (build context: repo root).
+- `frontend/` contains the Jinja template and browser assets served by Flask.
+- `data/` holds the committed snapshot `amenities.geojson.gz` and its README.
+- `docs/` holds the documentation (below); `render.yaml` and `.github/workflows/ci.yml` define deployment and CI.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/project_scope.md](docs/project_scope.md) | Original project scope and requirements |
+| [docs/architecture/architecture.md](docs/architecture/architecture.md) | Architecture, delivery pipeline, known issues |
+| [docs/architecture/plan.md](docs/architecture/plan.md) | How to run it and the roadmap |
+| [docs/components.md](docs/components.md) | File-level breakdown, routes, schema, quick reference |
+| [docs/deployment/runbook.md](docs/deployment/runbook.md) | Data loading, Atlas, Render, rollback |
+| [docs/quality_summary.md](docs/quality_summary.md) | Current status and next steps |
+| [docs/standards_review.md](docs/standards_review.md) | Review findings and their status |

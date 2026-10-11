@@ -46,3 +46,7 @@ The architecture follows the mandatory project requirements:
 * **Amenity Set Expansion:** Integration of additional tags such as public toilets (`amenity=toilets`) or rest areas.
 * **Advanced Filters:** Filtering POIs based on specific attributes (e.g., wheelchair accessible, seasonally available).
 * **Statistical Aggregations:** Enhanced ChartJS evaluations (e.g., density of drinking water points relative to population size or surface area).
+
+## 5. Current status
+
+The requirements above are unchanged. For what is implemented today (including the fallback amenities `bar`, `pub`, `cafe`, `restaurant`, `supermarket` and the nearest-point goal), see [quality_summary.md](quality_summary.md) and [architecture/plan.md](architecture/plan.md).

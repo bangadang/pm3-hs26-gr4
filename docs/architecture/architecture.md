@@ -2,294 +2,178 @@
 
 ## Overview
 
-OSM Drinking Water Finder is a full-stack web application that visualizes OpenStreetMap amenity points across Switzerland on an interactive map with statistical analysis.
+OSM Drinking Water Finder is a Flask web application that serves OpenStreetMap points for Switzerland (drinking water, plus fallback places such as cafes and supermarkets) from MongoDB, with a Leaflet map and Chart.js statistics in the browser.
 
-**Stack:**
-- **Backend:** Flask (Python 3.12) with PyMongo
-- **Frontend:** Jinja2 templates + vanilla JavaScript (Leaflet, Chart.js, jQuery)
-- **Database:** MongoDB (geospatial queries, aggregation pipelines)
-- **Data Pipeline:** Custom ETL from OpenStreetMap exports
+**Stack**
+- **Backend:** Flask 3 (Python 3.12), PyMongo, gunicorn in containers
+- **Frontend:** Jinja2 template + vanilla JavaScript (Leaflet 1.9.4, Chart.js 4.4.4, jQuery 3.7.1 from CDNs)
+- **Database:** MongoDB (2dsphere geospatial index, aggregation pipelines); MongoDB Atlas (M0) in production
+- **Data:** a committed GeoJSON snapshot built from Overpass queries (see [Data pipeline](#data-pipeline-backenddata_import))
+- **Hosting and delivery:** Render (Docker web service), GitHub Actions CI, auto deploy from `main`
 
----
-
-## Architecture Diagram
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        Browser (Client)                      │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
-│  │ Leaflet Map  │  │  Chart.js    │  │   jQuery     │       │
-│  │ (app.js)     │  │ (charts.js)  │  │              │       │
-│  └──────────────┘  └──────────────┘  └──────────────┘       │
-└─────────────────────────────────────────────────────────────┘
-                           │
-                HTTP/JSON (REST API)
-                           │
-┌─────────────────────────────────────────────────────────────┐
-│                    Flask Application                         │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  Routes Layer (blueprints)                             │ │
-│  │  ├─ pages_bp: Render index.html (GET /)              │ │
-│  │  ├─ amenities_bp: Query amenities (GET /api/...)     │ │
-│  │  └─ stats_bp: Aggregation queries (GET /api/stats)   │ │
-│  └────────────────────────────────────────────────────────┘ │
-│                           │                                   │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  Services Layer (business logic)                       │ │
-│  │  ├─ amenity_service.find_amenities()                 │ │
-│  │  ├─ amenity_service.to_geojson()                     │ │
-│  │  ├─ amenity_service.count_by_amenity()              │ │
-│  │  └─ amenity_service.count_by_canton()               │ │
-│  └────────────────────────────────────────────────────────┘ │
-│                           │                                   │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  Extensions Layer (database)                           │ │
-│  │  └─ init_mongo() + get_db()                           │ │
-│  └────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
-                           │
-                    PyMongo Driver
-                           │
-┌─────────────────────────────────────────────────────────────┐
-│                       MongoDB                                │
-│  Database: osm                                               │
-│  Collection: amenities                                       │
-│  ├─ Indexes:                                                 │
-│  │  ├─ location (2dsphere) for geospatial queries          │
-│  │  ├─ amenity (ascending) for filtering                   │
-│  │  └─ (canton, amenity) compound for stats                │
-└─────────────────────────────────────────────────────────────┘
-```
+For the file-level breakdown see [../components.md](../components.md).
 
 ---
 
-## Component Details
+## Runtime architecture
+
+```
+ Browser
+   │  HTTPS
+   ▼
+ Render web service (Docker, gunicorn on $PORT)
+   ├─ routes: pages (/, /health), amenities (/api/amenities...), stats (/api/stats/...)
+   ├─ validation (query parameters) and JSON error handlers
+   └─ services: amenity_service (queries, aggregations, GeoJSON)
+   │  PyMongo (TLS, mongodb+srv)
+   ▼
+ MongoDB Atlas  ─ database `osm`, collection `amenities`
+   indexes: unique (type, osm_id), location 2dsphere, amenity, category, (canton, amenity)
+```
+
+Locally the same image talks to a `mongo` container started by Docker Compose.
+
+## Delivery pipeline
+
+```
+ feature branch ──PR──▶ GitHub Actions CI ──▶ merge to main (protected)
+                         ├─ test:   pytest (unit + testcontainers MongoDB)
+                         └─ docker: compose config, dev + production image build,
+                                    smoke test of the production image
+                                           │ checks pass on main
+                                           ▼
+                        Render builds backend/Dockerfile (target runtime, context = repo root)
+                                           │ waits for GET /health = 200
+                                           ▼
+                                      live service
+```
+
+- `main` is protected: a pull request is required and the `test` and `docker` checks must pass.
+- `render.yaml` sets `autoDeployTrigger: checksPass`, so a commit that fails CI is never deployed.
+- `/health` pings MongoDB, so a deploy with a broken database connection does not go live.
+- Atlas allows Render's outbound ranges for the Frankfurt region and the developers' own IPs (Network Access / IP Access List).
+- Rollback: redeploy an earlier build from the Render dashboard (Deploys).
+
+---
+
+## Component details
 
 ### Backend: `backend/app/`
 
-#### Application Factory (`__init__.py`)
-- **Pattern:** Flask app factory
-- **Benefits:** Enables testing with different configs, multiple instances, circular import avoidance
-- **Responsibilities:**
-  - Initialize Flask with custom template/static paths
-  - Load environment-based config
-  - Initialize extensions (CORS, MongoDB)
-  - Register blueprints (pages, amenities, stats)
+#### Application factory (`__init__.py`)
+- `create_app(config_object=None)` loads config from `get_config()` (by `FLASK_ENV`), **refuses to start without a `SECRET_KEY`**, enables CORS for all origins, sets up MongoDB, registers JSON error handlers and the blueprints.
+- Templates and static files come from `frontend/` (`../../frontend` relative to the package; copied to `/frontend` in the image).
+- Error handlers: HTTP errors answer `{"error", "status"}`; unhandled exceptions are logged and answer `{"error": "internal server error"}` with 500.
 
 #### Configuration (`config.py`)
-- **Pattern:** Environment-based config classes
-- **Configs:**
-  - `DevelopmentConfig`: DEBUG=True
-  - `ProductionConfig`: DEBUG=False
-  - `TestingConfig`: Separate test database
-- **Environment variables:**
-  - `FLASK_ENV`: Sets active config (default: `production`)
-  - `SECRET_KEY`: Flask session secret
-  - `MONGO_URI`: MongoDB connection string
-  - `MONGO_DB_NAME`: Database name
+- `DevelopmentConfig` (debug, dev fallback secret), `ProductionConfig` (default), `TestingConfig`.
+- Variables: `FLASK_ENV`, `SECRET_KEY`, `MONGO_URI`, `MONGO_DB_NAME`. The container also reads `PORT` and `WEB_CONCURRENCY`.
 
 #### Extensions (`extensions.py`)
-- **Purpose:** Centralize third-party initialization
-- **Global state:** `mongo_client` (singleton connection)
-- **API:**
-  - `init_mongo(app)`: Initialize on Flask app startup
-  - `get_db(app=None)`: Get current app's database instance
+- `init_mongo(app)` creates the client with a short server-selection timeout (fails fast when the database is unreachable) and sets `app.db`; `get_db()` returns it.
 
-#### Models (`models/amenity.py`)
-- **Purpose:** Schema documentation (MongoDB is schemaless but benefits from clear structure)
-- **Document shape:**
-  ```json
-  {
-    "osm_id": 123456,
-    "type": "node",
-    "amenity": "restaurant",
-    "name": "Café Zurich",
-    "canton": "ZH",
-    "location": { "type": "Point", "coordinates": [8.5417, 47.3769] },
-    "tags": { "cuisine": "swiss", "opening_hours": "..." }
-  }
-  ```
-- **Functions:**
-  - `build_amenity_doc()`: Construct validated document
-  - `is_valid()`: Check required fields
+#### Validation (`validation.py`)
+- `is_safe_identifier(value)` accepts `None` or `[A-Za-z0-9_-]{1,64}`; used for `type` and `canton`.
 
 #### Services (`services/amenity_service.py`)
-- **Pattern:** Business logic layer (separates queries from routes)
-- **Functions:**
-  - `find_amenities(db, bbox, amenity_type, limit)`: Spatial + filter queries
-  - `to_geojson()`: Transform amenities to GeoJSON FeatureCollection
-  - `count_by_amenity()`: Aggregation pipeline (group by amenity type)
-  - `count_by_canton()`: Aggregation pipeline (group by canton)
-- **MongoDB patterns:**
-  - Geospatial: `$geoWithin` + `$box` for bounding box queries
-  - Aggregation: `$match`, `$group`, `$sort` pipelines
+- `find_amenities(db, bbox, amenity_type, limit, skip)`: `$geoWithin` + `$box` for bounding boxes, `amenity` filter, pagination.
+- `to_geojson()`: `FeatureCollection` of Point features; hides `location`, `load_id`, `schema_version`.
+- `count_by_amenity()`, `count_by_canton()`: `$match` / `$group` / `$sort` pipelines.
 
 #### Routes (`routes/`)
-- **pages.py:** Server-side rendering
-  - `GET /`: Render `index.html` with Jinja2
-- **amenities.py:** API for map data
-  - `GET /api/amenities?bbox=...&type=...`: List amenities as GeoJSON
-  - `GET /api/amenities/types`: Dropdown filter options
-- **stats.py:** API for statistics
-  - `GET /api/stats/by-amenity?canton=...`: Count by amenity type
-  - `GET /api/stats/by-canton?type=...`: Count by canton
+- `pages.py`: `GET /` renders `index.html`; `GET /health` pings MongoDB (200 or 503).
+- `amenities.py`: `GET /api/amenities` (`bbox`, `type`, `limit` 1-5000 default 2000, `skip`), `GET /api/amenities/types`.
+- `stats.py`: `GET /api/stats/by-amenity` (`canton`), `GET /api/stats/by-canton` (`type`).
 
----
+#### Document shape
+```json
+{
+  "osm_id": 201499848,
+  "type": "node",
+  "amenity": "drinking_water",
+  "category": "main",
+  "name": "Froschbrunnen",
+  "canton": "AG",
+  "location": { "type": "Point", "coordinates": [8.0518192, 47.3866] },
+  "tags": { "bottle": "yes" },
+  "schema_version": 1,
+  "load_id": 1791747488
+}
+```
 
 ### Frontend: `frontend/`
 
-#### Templates (`templates/index.html`)
-- **Type:** HTML5 + Jinja2 templating (server-side)
-- **Structure:**
-  - `<header>`: Title and description
-  - `<section id="map">`: Map container (Leaflet)
-  - `<section class="statistics">`: Chart container (Chart.js)
-- **External dependencies:**
-  - Leaflet 1.9.4 (mapping)
-  - Chart.js 4.4.4 (charting)
-  - jQuery 3.7.1 (DOM utilities)
+- `templates/index.html`: page with a map section and a statistics section; loads jQuery, Leaflet, Chart.js, then `map.js`, `charts.js`, `app.js`.
+- `app.js`: on load requests `/api/amenities` and `/api/stats?group_by=city`, then calls `renderMap` and `renderCityChart`.
+- `map.js`: Leaflet map centered on Switzerland (zoom 8) with OSM tiles; a marker with a name popup per entry.
+- `charts.js`: Chart.js bar chart (`name` / `count` items).
+- `static/css/style.css`: layout and styling.
 
-#### Static Assets (`static/`)
-- **css/style.css:**
-  - Simple, semantic styling
-  - Max-width layout (1100px)
-  - Color scheme: warm earth tones
-  - Map height: 560px fixed
-  - Chart background: off-white with padding
+The frontend does not currently match the API; see Known issues.
 
-- **js/app.js:** Main entry point
-  - Fetches amenities and stats concurrently
-  - Renders map and chart on page load
-  - Error handling for failed requests
+### Data pipeline: `backend/data_import/`
 
-- **js/map.js:** Leaflet map logic
-  - Initialize map at Switzerland center
-  - Add GeoJSON layer from `/api/amenities`
-  - Popup on marker click
-  - Spatial bounding box query on map move
+OSM data reaches MongoDB through a committed snapshot, so the deployed app never depends on Overpass.
 
-- **js/charts.js:** Chart.js visualization
-  - Fetch stats from `/api/stats?group_by=city`
-  - Render bar chart of amenities per city
-  - Responsive canvas sizing
+- **`amenity_types.py`** is the single source of truth: main types (`drinking_water`, `water_point`), fallback types (`bar`, `pub`, `cafe`, `restaurant`, `supermarket`, the last from `shop=supermarket`), `classify()` and the tag whitelist that keeps the Atlas footprint small.
+- **`fetch_osm.py`** (rare, run by a developer) queries Overpass once per canton (26) and per amenity type (7), joins and de-duplicates the results, reduces ways and relations to their `center`, and writes `data/amenities.geojson.gz`. Separate small queries avoid the timeouts of one large query; it prefers `overpass.osm.ch` and falls back to `overpass-api.de`, retries with backoff, sends a descriptive `User-Agent`, and caches finished queries in `data/.fetch_cache/` so an interrupted run resumes. The snapshot is only written when every query succeeded.
+- **`load_to_mongo.py`** reads the snapshot, maps features to documents, upserts by (`type`, `osm_id`) in batches of 5000, then prunes documents from earlier loads. It creates the database, collection and indexes if they do not exist. The same code loads local MongoDB and Atlas; the target comes from `MONGO_URI` and `MONGO_DB_NAME`.
+
+Current snapshot: 45,035 features (15,217 main, 29,818 fallback), all 26 cantons.
 
 ---
 
-### Data Pipeline: `backend/data_import/`
+## Data flow
 
-OpenStreetMap data reaches MongoDB through a committed snapshot, so the deployed app never depends on Overpass.
+### Query flow
+1. Browser loads `GET /` and receives `index.html` and the static assets.
+2. The scripts request the API (see Known issues for what currently happens).
+3. Routes validate parameters and call `amenity_service`.
+4. The service queries MongoDB (geospatial filter, aggregation) and the route returns JSON or GeoJSON.
 
-#### `amenity_types.py`
-Single source of truth for what is loaded: main types (`drinking_water`, `water_point`), fallback types (`bar`, `pub`, `cafe`, `restaurant`, `supermarket`, the last from `shop=supermarket`), `classify()` and a tag whitelist that keeps the Atlas footprint small.
-
-#### `fetch_osm.py` (rare, by a developer)
-- Queries Overpass once per canton (26) and per amenity type (7), joins and de-duplicates the results. Separate small queries avoid the timeouts of one large query.
-- Sends a descriptive `User-Agent`, retries with backoff on 429/5xx.
-- Ways are reduced to their `center` point.
-- Writes the snapshot `data/amenities.geojson.gz` (GeoJSON FeatureCollection, committed).
-
-#### `load_to_mongo.py`
-- Reads the GeoJSON snapshot and maps each feature to an amenity document (`location` GeoJSON Point, `category`, `canton`, trimmed `tags`, `schema_version`, `load_id`).
-- Upserts by (`type`, `osm_id`) in batches of 5000, then prunes documents from older loads. Idempotent, and it never holds two copies of the data.
-- Creates indexes: unique (`type`, `osm_id`), `location` (2dsphere), `amenity`, `category`, (`canton`, `amenity`).
-- Same code path for local MongoDB and Atlas; the target comes from `MONGO_URI` / `MONGO_DB_NAME`.
+### Data load flow
+1. Occasionally a developer refreshes the snapshot with `fetch_osm.py` and commits `data/amenities.geojson.gz`.
+2. `docker compose --profile seed run --rm seed` (local) or the loader with the Atlas URI (production) upserts it and creates indexes.
+3. The API then returns the data.
 
 ---
 
-## Data Flow
+## Key patterns and decisions
 
-### Query Flow (Client → Server → DB → Client)
-1. Browser loads `GET /` → receives `index.html`
-2. JavaScript executes `app.js`
-3. Parallel fetches: `GET /api/amenities`, `GET /api/stats?group_by=city`
-4. Routes invoke `amenity_service` functions
-5. Service functions query MongoDB (geospatial + aggregation)
-6. Results returned as JSON (GeoJSON for map, arrays for stats)
-7. Leaflet renders map with markers
-8. Chart.js renders statistics
-
-### Data Import Flow (Snapshot -> Mongo -> App)
-1. A developer refreshes the snapshot occasionally: `fetch_osm.py` -> `data/amenities.geojson.gz` (committed).
-2. `docker compose --profile seed run --rm seed` (local) or the loader with the Atlas URI (production, once) upserts it into the `amenities` collection and creates indexes.
-3. App queries now return populated results.
+1. **Service layer:** routes validate and delegate; MongoDB queries live in `amenity_service.py`.
+2. **App factory:** `create_app(config_object)` lets tests use a container-backed config.
+3. **Geospatial index:** `location` is a GeoJSON Point with a 2dsphere index; bounding-box queries use `$geoWithin`.
+4. **Snapshot instead of runtime import:** the loader is idempotent and the data is versioned in git; refreshes are explicit.
+5. **Fail loudly in production:** missing `SECRET_KEY` stops the app; an unreachable database fails `/health`.
+6. **One image, three setups:** the same Dockerfile serves dev (builder stage, hot reload), the local demo (runtime) and Render (runtime).
+7. **Environment-based configuration:** secrets only through environment variables (Render dashboard, `.env` locally); `.env.local` is git-ignored.
 
 ---
 
-## Key Patterns & Decisions
+## Security notes
 
-### 1. **Service Layer Pattern**
-- Routes never query MongoDB directly
-- Business logic centralized in `amenity_service.py`
-- Enables unit testing without mocking routes
-- Changes to queries affect only one place
-
-### 2. **Blueprint Organization**
-- Three blueprints: pages, amenities, stats
-- Amenities blueprint URL-prefixed: `/api/amenities/...`
-- Stats blueprint URL-prefixed: `/api/stats/...`
-- Routes are thin: extract params, call service, return JSON
-
-### 3. **Geospatial Indexing**
-- MongoDB 2dsphere index on `location` field (GeoJSON Point)
-- Queries use `$geoWithin` for bounding box filtering
-- Compound index `(canton, amenity)` optimizes stats aggregations
-
-### 4. **CORS Enabled**
-- `CORS(app)` allows JavaScript in browser to call API from any origin
-- Enables frontend served from different domain/port than backend
-
-### 5. **Factory Pattern for Testing**
-- `create_app(config_object)` allows:
-  - Tests to create instances with test config
-  - Multiple parallel test runs without import-side-effects
-  - Easy config swapping (dev vs prod)
-
-### 6. **Environment-based Configuration**
-- No hardcoded values in code
-- All credentials/URLs via environment variables
-- Docker Compose injects defaults; production can override
+- `SECRET_KEY` is required in production; Render generates it.
+- CORS is open (`CORS(app)`) because the API is public and read-only.
+- Query parameters are validated (`bbox`, `limit`, `skip`, identifier allow-list); MongoDB queries are built from typed values, not string concatenation.
+- The Atlas user is a database user with password; network access is limited to Render's ranges and developer IPs.
+- No authentication or user data exists; there are no forms, so CSRF protection is not needed.
 
 ---
 
-## Standards Compliance
+## Known issues
 
-| Aspect | Standard | Implementation |
-|--------|----------|-----------------|
-| **Python** | PEP 8 | Consistent naming, 4-space indent |
-| **Project Structure** | Flask Best Practices | App factory, blueprints, extensions |
-| **REST API** | RESTful conventions | GET for reads, query params, JSON responses |
-| **Data Model** | GeoJSON RFC 7946 | `FeatureCollection` + `Point` geometries |
-| **Database** | MongoDB best practices | Appropriate indexes, bulk operations, aggregation pipelines |
-| **Frontend** | HTML5 / ES6+ | Semantic HTML, fetch API, async/await |
-| **Security** | Flask conventions | SECRET_KEY, CORS configurable, no SQL injection (ODM) |
+1. **Frontend and API are out of sync.** `app.js` requests `/api/stats?group_by=city`, which does not exist (the stats endpoints are `/api/stats/by-amenity` and `/api/stats/by-canton`), and `renderMap` expects an array while `/api/amenities` returns a GeoJSON `FeatureCollection`. As a result the live page does not draw the map or the chart. The backend and data are fine. Fix: read `features` from the response, use `/api/stats/by-canton`, adapt `renderCityChart` to `{canton, count}`.
+2. **Only 2,000 features per request by default** (maximum 5,000), while there are 15,217 main points. The map needs viewport-based loading (`bbox`) or clustering.
+3. **`/health` includes the database.** A MongoDB outage makes Render restart the service. This is intended to stop broken deploys, but a plain liveness route could be added.
+4. **`models/amenity.py` is unused.** It documents the schema but nothing imports it.
+5. **Free-tier behaviour.** Render's free instance sleeps when idle (the first request can take about a minute); Atlas M0 has no managed backups and pauses after long inactivity.
 
 ---
 
-## Deployment Notes
+## Future extensions
 
-- **Backend container:** Multi-stage build; runtime image ~49MB
-  - Base: `python:3.12-slim`
-  - No build tools in runtime stage
-  - Healthcheck: HTTP GET to Flask (or can add `/health` endpoint)
-
-- **Data import container:** Multi-stage build; runtime image ~49MB
-  - Osmium + MongoDB drivers only; no source code or dev tools
-  - Volumes: `/data/` for PBF and JSONL files
-
-- **Production considerations:**
-  - Set `FLASK_ENV=production` (DEBUG=False)
-  - Change `SECRET_KEY` from default
-  - Use strong MongoDB credentials
-  - MongoDB should not be exposed to public internet (bind to localhost)
-  - Reverse proxy (nginx) in front of Flask for TLS, compression, static caching
-
----
-
-## Future Extensions
-
-1. **Reverse geocoding:** Populate `canton` field during data import
-2. **Search filters:** More sophisticated queries (by radius, nearby amenities)
-3. **Authentication:** User accounts, favorites, routes
-4. **Performance:** Redis caching for stats, pagination for large result sets
-5. **Mobile:** Responsive layout, PWA capabilities
-6. **Admin panel:** Manual data updates, bulk edits
+1. Fix the frontend and show fallbacks distinctly from main points (`category`).
+2. `/api/nearest?lat&lon&radius`: nearest main point within a radius, otherwise nearest fallbacks, with straight-line distance and route.
+3. Viewport loading or marker clustering for the map.
+4. Migration scaffolding using `schema_version`, and a backup routine for Atlas.
+5. More amenity types (toilets) through `amenity_types.py` and a snapshot refresh.

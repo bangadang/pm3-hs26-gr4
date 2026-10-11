@@ -1,429 +1,49 @@
 # Standards & Code Quality Review
 
+Status of the original review findings, re-checked against `main`. The first review (before the backend consolidation, the test suite and the deployment work) listed eleven recommendations; most are now done.
+
 ## Summary
 
-✅ **Overall Assessment:** The project follows solid engineering practices and industry standards. Structure is clean, layered, and testable. Minor improvements suggested below.
-
----
-
-## Strengths
-
-### ✅ Architecture & Design Patterns
-- **App Factory Pattern:** Flask best practice; enables testing and multiple instances
-- **Service Layer:** Business logic cleanly separated from routes (testable)
-- **Blueprints:** Routes organized by concern (pages, amenities, stats)
-- **Extensions Module:** Centralized initialization of third-party libraries
-- **Models Module:** Schema documentation for schemaless MongoDB
-
-### ✅ Code Organization
-- Clear folder structure: `models/`, `routes/`, `services/`
-- Logical file naming: `amenity.py`, `amenity_service.py`
-- Single responsibility: each module has one clear purpose
-- Minimal interdependencies
-
-### ✅ REST API Design
-- Proper HTTP verbs: `GET` for safe reads
-- Query parameters for filtering: `?bbox=...&type=...`
-- GeoJSON standard for spatial data (`FeatureCollection`, `Point` geometries)
-- Sensible endpoints: `/api/amenities`, `/api/stats/by-amenity`
-
-### ✅ Database Practices
-- Appropriate indexes: geospatial (2dsphere), type filtering, compound for stats
-- GeoJSON Point geometry for MongoDB geospatial queries
-- Aggregation pipelines for statistics ($match, $group, $sort)
-- Bulk operations (batch insert) for data import efficiency
-- Idempotent data load (clears + reloads)
-
-### ✅ Frontend
-- Semantic HTML5
-- Progressive enhancement: works without JavaScript (page loads first)
-- External CDN for large libraries (Leaflet, Chart.js)
-- Separation of concerns: app.js (orchestration), map.js (mapping), charts.js (charting)
-- Async/await for API calls (modern async pattern)
-
-### ✅ Configuration Management
-- Environment-based configs (dev, prod, test)
-- Twelve-factor app principles: config via environment variables
-- Sensible defaults; easily overridable
-
-### ✅ Docker & Deployment
-- Multi-stage builds for runtime size optimization (~49MB)
-- .dockerignore for layer caching efficiency
-- Docker Compose health checks for service dependencies
-- Data volume for persistent imports
-
----
-
-## Recommendations
-
-### 🔶 1. Add Type Hints (Python)
-**Priority:** Medium | **Effort:** Low
-
-Routes and services lack type hints. Modern Python (3.10+) supports this well.
-
-**Current:**
-```python
-def find_amenities(db, bbox=None, amenity_type=None, limit=2000):
-    # ...
-```
-
-**Suggested:**
-```python
-from typing import Optional, Any
-from pymongo.database import Database
-
-def find_amenities(
-    db: Database,
-    bbox: Optional[list[float]] = None,
-    amenity_type: Optional[str] = None,
-    limit: int = 2000
-) -> list[dict[str, Any]]:
-    # ...
-```
-
-**Benefits:** IDE autocomplete, static type checking (mypy), self-documenting code, catch bugs early.
-
----
-
-### 🔶 2. Add Docstrings & Comments
-**Priority:** Medium | **Effort:** Low
-
-Code is mostly self-documenting, but docstrings help maintainers and generate docs.
-
-**Current:**
-```python
-def to_geojson(amenities):
-    features = []
-    # ...
-```
-
-**Suggested:**
-```python
-def to_geojson(amenities: list[dict]) -> dict:
-    """
-    Transform amenities list to GeoJSON FeatureCollection.
-    
-    Args:
-        amenities: List of amenity documents with 'location' field.
-        
-    Returns:
-        GeoJSON FeatureCollection with Point features.
-        Skips amenities without valid coordinates.
-    """
-    features = []
-    # ...
-```
-
----
-
-### 🔶 3. Input Validation & Error Handling
-**Priority:** High | **Effort:** Medium
-
-Routes parse query parameters without validation. Malformed input could cause crashes.
-
-**Current:**
-```python
-@amenities_bp.get("")
-def list_amenities():
-    bbox_param = request.args.get("bbox")
-    bbox = [float(x) for x in bbox_param.split(",")] if bbox_param else None
-```
-
-**Issue:** If `bbox_param="invalid"`, `split()` returns wrong number of values; `float()` raises.
-
-**Suggested:**
-```python
-from flask import abort
-
-def parse_bbox(bbox_param: Optional[str]) -> Optional[list[float]]:
-    """Parse and validate bbox query parameter."""
-    if not bbox_param:
-        return None
-    try:
-        coords = [float(x) for x in bbox_param.split(",")]
-        if len(coords) != 4:
-            raise ValueError("bbox must have 4 coordinates")
-        if not all(-180 <= x <= 180 for x in coords):
-            raise ValueError("coordinates must be in [-180, 180]")
-        return coords
-    except ValueError as e:
-        abort(400, f"Invalid bbox: {e}")
-
-@amenities_bp.get("")
-def list_amenities():
-    bbox_param = request.args.get("bbox")
-    bbox = parse_bbox(bbox_param)
-    # ...
-```
-
----
-
-### 🔶 4. Add Logging
-**Priority:** Medium | **Effort:** Low
-
-Data import scripts use `print()`. Production apps should use structured logging.
-
-**Current:**
-```python
-print(f"[download_data] Downloading {url} -> {dest}")
-```
-
-**Suggested:**
-```python
-import logging
-
-logger = logging.getLogger(__name__)
-logger.info(f"Downloading {url} -> {dest}")
-logger.error(f"Download failed: {exc}", exc_info=True)
-```
-
-**Benefits:** Log levels (debug, info, warn, error), structured output (JSON for prod), redirection to files/services.
-
----
-
-### 🔶 5. Add a `/health` Endpoint
-**Priority:** Medium | **Effort:** Low
-
-Docker healthcheck references HTTP endpoint but Flask has no dedicated health route.
-
-**Suggested:**
-```python
-from flask import Blueprint
-
-health_bp = Blueprint("health", __name__)
-
-@health_bp.get("/health")
-def health():
-    """Health check endpoint for Docker/Kubernetes."""
-    try:
-        # Quick database connectivity check
-        current_app.db.admin.command("ping")
-        return jsonify({"status": "ok"}), 200
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 503
-```
-
-Then register in `__init__.py`:
-```python
-app.register_blueprint(health_bp)
-```
-
-**Why:** Proper health checks are industry standard; current Docker healthcheck uses `requests` library but no endpoint exists.
-
----
-
-### 🔶 6. Environment Variable Validation
-**Priority:** Medium | **Effort:** Low
-
-App assumes environment variables are always valid. Should fail fast with clear errors.
-
-**Current:**
-```python
-MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/osm")
-```
-
-**Suggested:**
-```python
-import os
-from urllib.parse import urlparse
-
-def validate_mongo_uri(uri: str) -> None:
-    """Ensure MONGO_URI is a valid connection string."""
-    try:
-        parsed = urlparse(uri)
-        if parsed.scheme not in ("mongodb", "mongodb+srv"):
-            raise ValueError(f"Invalid scheme: {parsed.scheme}")
-    except Exception as e:
-        raise ValueError(f"Invalid MONGO_URI: {e}")
-
-MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/osm")
-validate_mongo_uri(MONGO_URI)
-```
-
----
-
-### 🔶 7. Test Coverage
-**Priority:** High | **Effort:** Medium
-
-`backend/tests/` exists but is example-only. Add real tests:
-
-**Suggested test structure:**
-```
-backend/tests/
-├── conftest.py              # pytest fixtures
-├── test_models.py           # unit tests for models/
-├── test_services.py         # unit tests for services/ (mocked DB)
-├── test_routes.py           # integration tests for routes/
-└── test_data_import.py      # integration tests for import scripts
-```
-
-**Example test:**
-```python
-import pytest
-from pymongo.database import Database
-from app.services import amenity_service
-
-@pytest.fixture
-def sample_amenities():
-    return [
-        {
-            "osm_id": 1,
-            "amenity": "restaurant",
-            "location": {"type": "Point", "coordinates": [8.5, 47.0]},
-        }
-    ]
-
-def test_to_geojson(sample_amenities):
-    result = amenity_service.to_geojson(sample_amenities)
-    assert result["type"] == "FeatureCollection"
-    assert len(result["features"]) == 1
-    assert result["features"][0]["geometry"]["type"] == "Point"
-```
-
----
-
-### 🔶 8. Add CSRF Protection
-**Priority:** Low → Medium | **Effort:** Low
-
-Project uses GET only, so no CSRF risk currently. But if POST/PUT/DELETE added, use Flask-WTF:
-
-```python
-from flask_wtf.csrf import CSRFProtect
-
-csrf = CSRFProtect()
-
-def create_app():
-    app = Flask(__name__)
-    csrf.init_app(app)
-    # ...
-```
-
----
-
-### 🔶 9. API Documentation
-**Priority:** Medium | **Effort:** Medium
-
-No API docs. Consider Swagger/OpenAPI:
-
-```python
-from flasgger import Swagger
-
-swagger = Swagger(app)
-
-@amenities_bp.get("")
-def list_amenities():
-    """
-    Get amenities as GeoJSON.
-    ---
-    parameters:
-      - name: bbox
-        in: query
-        description: "Bounding box: minLon,minLat,maxLon,maxLat"
-        type: string
-      - name: type
-        in: query
-        description: "Amenity type (e.g., restaurant)"
-        type: string
-    responses:
-      200:
-        description: GeoJSON FeatureCollection
-    """
-    # ...
-```
-
-Then access Swagger UI at `/apidocs`.
-
----
-
-### 🔶 10. Frontend: Accessibility
-**Priority:** Low → Medium | **Effort:** Low
-
-HTML is semantic, but some improvements:
-
-- Add `alt` attributes to images (if any)
-- Use semantic HTML for interactive elements (buttons instead of divs)
-- Add ARIA labels for screen readers
-- Ensure color contrast ratios meet WCAG AA (currently looks OK)
-- Test with keyboard navigation
-
----
-
-### 🔶 11. Frontend: Error Handling
-**Priority:** Medium | **Effort:** Low
-
-`app.js` throws error but doesn't show user-friendly message.
-
-**Current:**
-```javascript
-if (!amenitiesResponse.ok || !statsResponse.ok) {
-    throw new Error("Unable to load drinking-water data");
-}
-```
-
-**Suggested:**
-```javascript
-async function displayError(message) {
-    const errorEl = document.createElement('div');
-    errorEl.className = 'error-banner';
-    errorEl.textContent = message;
-    document.body.insertBefore(errorEl, document.body.firstChild);
-}
-
-try {
-    // ...
-} catch (error) {
-    console.error(error);
-    displayError("Failed to load drinking-water data. Please refresh the page.");
-}
-```
-
----
-
-## Compliance Checklist
+| # | Recommendation | Status | Evidence |
+|---|----------------|--------|----------|
+| 1 | Type hints | Mostly done | Annotations on routes, services, validation, extensions and `backend/data_import/*`. Missing on `create_app`, `get_config` and the nested error handlers in `backend/app/__init__.py` / `config.py`. No type checker runs in CI. |
+| 2 | Docstrings and comments | Done | Every public function in `backend/app` and `backend/data_import` has a docstring. |
+| 3 | Input validation and error handling (backend) | Done | `bbox` (four numbers), `limit` (1-5000), `skip` (>= 0), `type`/`canton` allow-list (`validation.py`); `400` with `{"error"}`; JSON `404` and `500` handlers in `create_app`. Covered by `backend/tests/test_routes.py`. |
+| 4 | Logging | Partly done | The loader and fetch script use `logging`; the app logs unhandled exceptions and failed health checks through `app.logger`. No request logging and no central log configuration. |
+| 5 | `/health` endpoint | Done | `routes/pages.py::health` pings MongoDB (200 / 503). Used by the container healthchecks and by Render (`healthCheckPath`). |
+| 6 | Environment variable validation | Partly done | `create_app` raises when `SECRET_KEY` is missing; `docker-compose.yml` has defaults for local use only. `MONGO_URI` is not validated at startup (an unreachable database shows up in `/health`). |
+| 7 | Test coverage | Done (no coverage metric) | 59 tests: unit tests plus integration tests against a MongoDB testcontainer (`backend/tests/`), run by CI. Coverage is not measured; the frontend has no tests. |
+| 8 | CSRF protection | Not applicable | The API is read-only (GET) and the app has no forms, sessions or authentication. Revisit if write endpoints are added. |
+| 9 | API documentation | Open | Routes and parameters are documented in `docs/components.md`; there is no OpenAPI/Swagger description. |
+| 10 | Frontend accessibility | Partly done | `<html lang="en">` and an `aria-label` on the map section. No keyboard or screen-reader handling for markers, no text alternative for the chart. |
+| 11 | Frontend error handling | Open | `app.js` throws on a failed response and shows nothing to the user. Worse, the frontend currently calls an endpoint that does not exist (see below). |
+
+## Compliance checklist
 
 | Standard | Status | Notes |
 |----------|--------|-------|
-| **Python PEP 8** | ✅ | Consistent, readable |
-| **Flask Best Practices** | ✅ | Factory pattern, blueprints, config |
-| **REST API Design** | ✅ | Proper verbs, GeoJSON standard |
-| **MongoDB Best Practices** | ✅ | Indexes, aggregations, bulk ops |
-| **Type Hints** | ⚠️ | Missing; recommended for 3.12+ |
-| **Docstrings** | ⚠️ | Missing; good for maintainability |
-| **Error Handling** | ⚠️ | Input validation, error responses needed |
-| **Logging** | ⚠️ | Using print(); should use logging module |
-| **Health Checks** | ⚠️ | No Flask endpoint; Docker references undefined |
-| **Testing** | ⚠️ | Folders exist but no tests; aim for >70% coverage |
-| **API Documentation** | ⚠️ | None; consider Swagger/OpenAPI |
-| **Security (OWASP)** | ✅ | No SQL injection (ODM), CORS configured, secrets via env |
-| **Accessibility (WCAG)** | ⚠️ | Basic HTML OK; could add ARIA labels |
+| Flask structure | Yes | App factory, blueprints, services, config classes |
+| REST / GeoJSON | Yes | GET-only JSON API; `FeatureCollection` of Point features with `[lon, lat]` order |
+| MongoDB practices | Yes | 2dsphere, compound and unique indexes; idempotent upserts; aggregations |
+| Secrets | Yes | Only via environment variables; `.env`, `.env.local` git-ignored; Render generates `SECRET_KEY`; `MONGO_URI` only in the Render dashboard |
+| Containers | Yes | Multi-stage Dockerfile, non-root user, healthcheck, `.dockerignore` excludes env files |
+| CI/CD | Yes | `test` and `docker` checks, protected `main`, deploy only after CI passes |
+| Type hints | Partly | See #1 |
+| Logging | Partly | See #4 |
+| API documentation | No | See #9 |
+| Accessibility | Partly | See #10 |
+| Frontend tests | No | None |
 
----
+## Open items
 
-## Priority Roadmap
-
-### Phase 1: High Impact (Do First)
-1. Add input validation + error responses (prevents crashes)
-2. Add type hints (IDE support, catches bugs early)
-3. Add real test suite (confidence for refactoring)
-
-### Phase 2: Best Practices (Soon)
-4. Add `/health` endpoint (required for production K8s/Docker)
-5. Add logging (required for production debugging)
-6. Add docstrings (helps team maintain code)
-
-### Phase 3: Polish (Nice-to-Have)
-7. API documentation (Swagger)
-8. Error handling UI (better UX)
-9. Accessibility improvements (WCAG compliance)
-
----
+1. **Frontend does not match the API (blocking for the product).** `frontend/static/js/app.js` requests `/api/stats?group_by=city`, which does not exist; the stats routes are `/api/stats/by-amenity` and `/api/stats/by-canton`. `map.js` expects an array but `/api/amenities` returns a `FeatureCollection`. Fix both, show a message when a request fails (#11), and add a smoke test.
+2. **Map volume.** The API returns at most 5,000 features per request (default 2,000) while there are 15,217 main points; load by viewport (`bbox`) or cluster markers.
+3. **API documentation.** Add an OpenAPI file or generate one; keep the routes table in `docs/components.md` in sync.
+4. **Type checking and logging configuration.** Add the missing annotations, run `mypy` or `pyright` in CI, and configure logging (format, level from the environment) once in `create_app`.
+5. **Startup validation of `MONGO_URI`/`MONGO_DB_NAME`** (fail early with a clear message).
+6. **Coverage measurement** (`pytest --cov`) and a frontend smoke test.
+7. **Accessibility pass** for the map and the chart.
 
 ## Verdict
 
-**This is production-ready code.** It demonstrates understanding of:
-- Clean architecture (layered, separated concerns)
-- Modern Python patterns (factory, blueprints, env config)
-- Database best practices (indexing, aggregation)
-- REST API design (GeoJSON, proper HTTP verbs)
-
-The recommendations above are refinements, not fundamental issues. Start with Phase 1 items before shipping to production.
+The backend, data loading and delivery pipeline meet the project's needs and are covered by tests and CI. The remaining work is concentrated in the frontend (broken against the current API, no error handling) and in documentation and tooling polish.
