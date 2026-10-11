@@ -20,8 +20,8 @@
       "lat": 46.9480,
       "lon": 7.4474,
       "tags": {
-        "amenity": "drinking_water",
-        "name": "Bern Fountain",
+        "amenity": "water_point",
+        "name": "Bern Water Point",
         "addr:city": "Bern",
         "addr:state": "BE"
       }
@@ -32,8 +32,58 @@
       "lat": 47.3800,
       "lon": 8.5500,
       "tags": {
-        "amenity": "toilets",
-        "name": "Zurich Toilet"
+        "amenity": "restaurant",
+        "name": "Zurich Restaurant"
+      }
+    },
+    {
+      "type": "node",
+      "id": 104,
+      "lat": 47.3810,
+      "lon": 8.5510,
+      "tags": {
+        "amenity": "cafe",
+        "name": "Zurich Cafe"
+      }
+    },
+    {
+      "type": "node",
+      "id": 105,
+      "lat": 47.3820,
+      "lon": 8.5520,
+      "tags": {
+        "amenity": "pub",
+        "name": "Zurich Pub"
+      }
+    },
+    {
+      "type": "node",
+      "id": 106,
+      "lat": 47.3830,
+      "lon": 8.5530,
+      "tags": {
+        "amenity": "biergarten",
+        "name": "Zurich Biergarten"
+      }
+    },
+    {
+      "type": "node",
+      "id": 107,
+      "lat": 47.3840,
+      "lon": 8.5540,
+      "tags": {
+        "shop": "supermarket",
+        "name": "Zurich Supermarket"
+      }
+    },
+    {
+      "type": "node",
+      "id": 998,
+      "lat": 47.3850,
+      "lon": 8.5550,
+      "tags": {
+        "amenity": "hospital",
+        "name": "Not an accepted amenity type"
       }
     },
     {

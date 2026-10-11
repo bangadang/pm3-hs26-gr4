@@ -69,11 +69,21 @@ Done once via the Atlas UI.
 
 Done once from a dev machine, after the Atlas cluster is live.
 
-1. Ensure `data/osm-output.json` exists. If not, run the Overpass Turbo query:
+1. Ensure `data/osm-output.json` exists. If not, run this query on [Overpass Turbo](https://overpass-turbo.eu/):
+   ```overpass
+   [out:json][timeout:120];
+   (
+     node["amenity"="drinking_water"](45.8,5.9,47.9,10.6);
+     node["amenity"="water_point"](45.8,5.9,47.9,10.6);
+     node["amenity"="restaurant"](45.8,5.9,47.9,10.6);
+     node["amenity"="cafe"](45.8,5.9,47.9,10.6);
+     node["amenity"="pub"](45.8,5.9,47.9,10.6);
+     node["amenity"="biergarten"](45.8,5.9,47.9,10.6);
+     node["shop"="supermarket"](45.8,5.9,47.9,10.6);
+   );
+   out;
    ```
-   [out:json][timeout:60]; node["amenity"="drinking_water"](45.8,5.9,47.9,10.6); out;
-   ```
-   Save as `data/osm-output.json`.
+   Hit **Run**, then **Export → raw data directly from Overpass API** and save as `data/osm-output.json`. Which OSM tags the importer accepts lives in `backend/data_loader.py` (`ACCEPTED_TAGS`) — update it there and here if you add more types.
 2. Import to Atlas:
    ```bash
    uv run --project backend/app python -m backend.scripts.import_data \

@@ -1,45 +1,26 @@
 """Import OSM Overpass JSON into MongoDB.
 
 Usage: python -m backend.scripts.import_data data/osm-output.json
+
+Which OSM tags count as "amenities we care about" lives in
+backend.data_loader.ACCEPTED_TAGS — this script is just the pipeline:
+read JSON → normalise → bulk-upsert.
 """
 
 import argparse
 import json
 import logging
 from pathlib import Path
-from typing import Any
 
 from pymongo import MongoClient, ReplaceOne
+
+from backend.data_loader import to_document
 
 log = logging.getLogger(__name__)
 
 
-def to_document(element: dict[str, Any]) -> dict[str, Any] | None:
-    """Convert an Overpass element to a MongoDB document, or None if not a drinking_water node."""
-    if element.get("type") != "node" or not element.get("lat") or not element.get("lon"):
-        return None
-
-    tags = element.get("tags", {})
-    if tags.get("amenity") != "drinking_water":
-        return None
-
-    return {
-        "osm_id": element["id"],
-        "amenity": tags["amenity"],
-        "geometry": {"type": "Point", "coordinates": [element["lon"], element["lat"]]},
-        "properties": {
-            "name": tags.get("name"),
-            "addr_city": tags.get("addr:city"),
-            "canton": tags.get("addr:state"),
-            "wheelchair": tags.get("wheelchair"),
-            "seasonal": tags.get("seasonal"),
-            "source": tags.get("source"),
-        },
-    }
-
-
 def import_file(path: Path | str, uri: str, database_name: str) -> int:
-    """Import drinking-water nodes from an Overpass JSON file into MongoDB."""
+    """Import matching OSM nodes from an Overpass JSON file into MongoDB."""
     with Path(path).open(encoding="utf-8") as source:
         elements = json.load(source).get("elements", [])
 
@@ -68,7 +49,7 @@ def main() -> None:
     parser.add_argument("--uri", default="mongodb://localhost:27017")
     parser.add_argument("--database", default="osm_drinking_water")
     args = parser.parse_args()
-    log.info("Imported %d drinking-water nodes.", import_file(args.input, args.uri, args.database))
+    log.info("Imported %d nodes.", import_file(args.input, args.uri, args.database))
 
 
 if __name__ == "__main__":
