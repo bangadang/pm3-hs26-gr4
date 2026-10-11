@@ -1,0 +1,23 @@
+# Render Blueprint: the production definition. Docker Compose is for local use only.
+# Secrets (MONGO_URI) are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: osm-drinking-water
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    # Deploy only after the GitHub CI checks on main pass.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: MONGO_DB_NAME
+        value: osm
+      - key: SECRET_KEY
+        generateValue: true
+      - key: MONGO_URI
+        sync: false
