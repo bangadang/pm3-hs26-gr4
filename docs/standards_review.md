@@ -12,11 +12,11 @@ Status of the original review findings, re-checked against `main`. The first rev
 | 4 | Logging | Partly done | The loader and fetch script use `logging`; the app logs unhandled exceptions and failed health checks through `app.logger`. No request logging and no central log configuration. |
 | 5 | `/health` endpoint | Done | `routes/pages.py::health` pings MongoDB (200 / 503). Used by the container healthchecks and by Render (`healthCheckPath`). |
 | 6 | Environment variable validation | Partly done | `create_app` raises when `SECRET_KEY` is missing; `docker-compose.yml` has defaults for local use only. `MONGO_URI` is not validated at startup (an unreachable database shows up in `/health`). |
-| 7 | Test coverage | Done (no coverage metric) | 59 tests: unit tests plus integration tests against a MongoDB testcontainer (`backend/tests/`), run by CI. Coverage is not measured; the frontend has no tests. |
+| 7 | Test coverage | Done (no coverage metric) | 60 tests: unit tests plus integration tests against a MongoDB testcontainer (`backend/tests/`), run by CI. Coverage is not measured; the frontend has no tests. |
 | 8 | CSRF protection | Not applicable | The API is read-only (GET) and the app has no forms, sessions or authentication. Revisit if write endpoints are added. |
 | 9 | API documentation | Open | Routes and parameters are documented in `docs/components.md`; there is no OpenAPI/Swagger description. |
-| 10 | Frontend accessibility | Partly done | `<html lang="en">` and an `aria-label` on the map section. No keyboard or screen-reader handling for markers, no text alternative for the chart. |
-| 11 | Frontend error handling | Open | `app.js` throws on a failed response and shows nothing to the user. Worse, the frontend currently calls an endpoint that does not exist (see below). |
+| 10 | Frontend accessibility | Partly done | `<html lang="en">`, a labelled dropdown, a live status region (`role="status"`), `aria-label` on the map and the chart. No keyboard access to individual markers. |
+| 11 | Frontend error handling | Done (basic) | `app.js` catches failed requests and shows an error message in the status line. |
 
 ## Compliance checklist
 
@@ -32,18 +32,18 @@ Status of the original review findings, re-checked against `main`. The first rev
 | Logging | Partly | See #4 |
 | API documentation | No | See #9 |
 | Accessibility | Partly | See #10 |
-| Frontend tests | No | None |
+| Frontend tests | No | Template smoke test only |
 
 ## Open items
 
-1. **Frontend does not match the API (blocking for the product).** `frontend/static/js/app.js` requests `/api/stats?group_by=city`, which does not exist; the stats routes are `/api/stats/by-amenity` and `/api/stats/by-canton`. `map.js` expects an array but `/api/amenities` returns a `FeatureCollection`. Fix both, show a message when a request fails (#11), and add a smoke test.
-2. **Map volume.** The API returns at most 5,000 features per request (default 2,000) while there are 15,217 main points; load by viewport (`bbox`) or cluster markers.
+1. **Map volume.** The map loads the visible area (`bbox`) with at most 5,000 points; zoomed out over Switzerland there are more (15,217 main points). Cluster markers or thin the data server-side.
+2. **Frontend tests.** Only a template smoke test exists; the behaviour was checked in a headless browser by hand. Add a small browser test (for example Playwright) to CI.
 3. **API documentation.** Add an OpenAPI file or generate one; keep the routes table in `docs/components.md` in sync.
 4. **Type checking and logging configuration.** Add the missing annotations, run `mypy` or `pyright` in CI, and configure logging (format, level from the environment) once in `create_app`.
 5. **Startup validation of `MONGO_URI`/`MONGO_DB_NAME`** (fail early with a clear message).
 6. **Coverage measurement** (`pytest --cov`) and a frontend smoke test.
-7. **Accessibility pass** for the map and the chart.
+7. **Accessibility pass** for keyboard access to markers and a text alternative for the chart.
 
 ## Verdict
 
-The backend, data loading and delivery pipeline meet the project's needs and are covered by tests and CI. The remaining work is concentrated in the frontend (broken against the current API, no error handling) and in documentation and tooling polish.
+The backend, data loading and delivery pipeline meet the project's needs and are covered by tests and CI. The remaining work is the nearest-point feature, map clustering, and documentation and tooling polish.

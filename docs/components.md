@@ -50,12 +50,12 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 | File | Purpose |
 |------|---------|
 | `index.html` | Page structure (`#map` section, `#city-chart` canvas), loads libraries and the three scripts |
-| `app.js` | On page load fetches `/api/amenities` and `/api/stats?group_by=city`, then calls `renderMap` and `renderCityChart` |
-| `map.js` | `renderMap(amenities)`: Leaflet map centered on Switzerland, OSM tiles, one marker per entry with a name popup |
-| `charts.js` | `renderCityChart(items)`: Chart.js bar chart |
+| `app.js` | Fills the type dropdown from `/api/amenities/types` (default `drinking_water`), loads the points of the visible map area (`/api/amenities?type=...&bbox=...&limit=5000`, again after every pan or zoom) and the chart (`/api/stats/by-canton?type=...`); shows a status line and error messages |
+| `map.js` | `initMap()`, `renderPoints(featureCollection)`: Leaflet map centered on Switzerland, OSM tiles, one circle marker per feature (blue = `main`, orange = `fallback`), popup with name, type, canton and opening hours (built from text nodes, not HTML) |
+| `charts.js` | `renderCantonChart(items, label)`: Chart.js bar chart of the points per canton, recreated when the type changes |
 | `style.css` | Layout and styling |
 
-> **Known issue:** the frontend was written for an earlier API and does not match the current one. `/api/stats` (with `group_by`) does not exist, and `renderMap` expects an array while `/api/amenities` returns a GeoJSON `FeatureCollection`. The page therefore fails to draw the map and the chart. See "Known issues" in [architecture/architecture.md](architecture/architecture.md).
+The frontend is intentionally simple: no framework, no build step, no clustering. When an area holds more than 5,000 points (the API maximum) the status line says so and asks the user to zoom in.
 
 ---
 
@@ -169,7 +169,7 @@ Example: filter by `category`.
 2. **Route** (`routes/amenities.py`): read `request.args.get("category")`, validate with `is_safe_identifier`, pass it on.
 3. **Tests** (`backend/tests/test_routes.py`): add a case using the `seed_amenities` fixture (`conftest.py`).
 4. **Index**: `category` is already indexed by the loader.
-5. **Frontend**: add the parameter to the request in `app.js` once the frontend is aligned with the API.
+5. **Frontend**: add the parameter to the request in `loadPoints()` in `app.js` (and a control in `index.html` if the user should choose it).
 
 ---
 
@@ -177,10 +177,10 @@ Example: filter by `category`.
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| Backend routes and services | Working | Validated parameters, JSON errors, 59 tests (unit + integration) |
+| Backend routes and services | Working | Validated parameters, JSON errors, 60 tests (unit + integration) |
 | Database and loader | Working | 45,035 documents in Atlas; idempotent load |
 | Docker, CI, deployment | Working | Merge to `main` -> CI -> Render deploy |
-| Frontend | **Needs update** | Calls an API that no longer exists and expects an array (see above) |
+| Frontend | Working (simple) | Map by viewport, type dropdown, canton chart; checked in a headless browser; no clustering, no frontend tests |
 | Nearest-point search and fallbacks | Not started | Planned: `/api/nearest` |
 
 ---

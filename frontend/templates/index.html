@@ -13,10 +13,18 @@
       <h1>Drinking water in Switzerland</h1>
       <p>OpenStreetMap points for runners and walkers.</p>
     </header>
+    <div class="controls">
+      <label for="type-select">Show</label>
+      <select id="type-select" disabled></select>
+      <span class="legend"><i class="dot main"></i> drinking water <i class="dot fallback"></i> fallback</span>
+    </div>
+    <p id="status" role="status" aria-live="polite">Loading...</p>
     <section id="map" aria-label="Map of drinking-water points"></section>
     <section class="statistics">
-      <h2>Points by city</h2>
-      <canvas id="city-chart"></canvas>
+      <h2>Points by canton</h2>
+      <div class="chart-box">
+        <canvas id="canton-chart" aria-label="Number of points per canton"></canvas>
+      </div>
     </section>
   </main>
   <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>

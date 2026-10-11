@@ -9,5 +9,12 @@ main { max-width: 1100px; margin: 0 auto; padding: 2rem; }
 header { border-bottom: 2px solid #d8a84e; margin-bottom: 1rem; }
 h1 { margin-bottom: .25rem; }
 #map { height: 560px; border: 1px solid #9daea4; }
-.statistics { max-width: 700px; margin-top: 2rem; }
-canvas { background: #fffdf8; padding: 1rem; }
+.statistics { max-width: 900px; margin-top: 2rem; }
+.controls { display: flex; align-items: center; gap: .75rem; margin-bottom: .25rem; }
+.legend { margin-left: auto; font-size: .9rem; }
+.dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin: 0 .2rem 0 .6rem; }
+.dot.main { background: #1f78b4; }
+.dot.fallback { background: #e08a1e; }
+#status { min-height: 1.4rem; margin: .25rem 0 .5rem; }
+#status.error { color: #a12a2a; font-weight: bold; }
+.chart-box { position: relative; height: 320px; background: #fffdf8; padding: 1rem; }
