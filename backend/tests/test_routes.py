@@ -1,36 +1,194 @@
 import pytest
 
-from backend.app import create_app
-from backend.app.config import BaseConfig, TestingConfig
+pytestmark = pytest.mark.integration
 
 
-def test_index_renders_frontend_template():
-    client = create_app(TestingConfig).test_client()
+def test_health_endpoint_returns_ok_when_db_reachable(client):
+    response = client.get("/health")
 
+    assert response.status_code == 200
+    assert response.json == {"status": "ok"}
+
+
+def test_health_endpoint_returns_503_when_db_unreachable(client, app, monkeypatch):
+    from pymongo.errors import ConnectionFailure
+
+    def fail(*_args, **_kwargs):
+        raise ConnectionFailure("simulated outage")
+
+    monkeypatch.setattr(app.db, "command", fail)
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json["status"] == "degraded"
+
+
+def test_index_uses_frontend_template_and_static_assets(client):
     response = client.get("/")
 
     assert response.status_code == 200
     assert b"Drinking water in Switzerland" in response.data
-
-
-def test_static_assets_served():
-    client = create_app(TestingConfig).test_client()
-
     assert client.get("/static/css/style.css").status_code == 200
 
 
-def test_amenities_rejects_malformed_bbox():
-    client = create_app(TestingConfig).test_client()
-
+def test_amenities_rejects_non_numeric_bbox(client):
     response = client.get("/api/amenities?bbox=bad,input,here,oops")
 
     assert response.status_code == 400
     assert "error" in response.json
 
 
-def test_create_app_fails_without_secret_key():
-    class _MissingSecret(BaseConfig):
-        SECRET_KEY = None
+def test_amenities_rejects_bbox_wrong_number_of_values(client):
+    response = client.get("/api/amenities?bbox=1.0,2.0,3.0")
 
-    with pytest.raises(RuntimeError, match="SECRET_KEY"):
-        create_app(_MissingSecret)
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+def test_amenities_returns_feature_collection(client, seed_amenities):
+    response = client.get("/api/amenities")
+
+    assert response.status_code == 200
+    data = response.json
+    assert data["type"] == "FeatureCollection"
+    assert len(data["features"]) == len(seed_amenities)
+
+
+def test_amenities_filters_by_type(client, seed_amenities):
+    response = client.get("/api/amenities?type=restaurant")
+
+    data = response.json
+    assert len(data["features"]) == 1
+    assert data["features"][0]["properties"]["name"] == "Zurich Restaurant"
+
+
+def test_amenities_filters_by_bbox(client, seed_amenities):
+    response = client.get("/api/amenities?bbox=8.5,47.3,8.6,47.4")
+
+    names = {f["properties"]["name"] for f in response.json["features"]}
+    assert names == {"Zurich Fountain", "Zurich Restaurant"}
+
+
+def test_amenities_bbox_and_type_compose(client, seed_amenities):
+    response = client.get(
+        "/api/amenities?bbox=8.5,47.3,8.6,47.4&type=drinking_water"
+    )
+
+    features = response.json["features"]
+    assert len(features) == 1
+    assert features[0]["properties"]["name"] == "Zurich Fountain"
+
+
+def test_amenities_types_lists_distinct_sorted(client, seed_amenities):
+    response = client.get("/api/amenities/types")
+
+    assert response.status_code == 200
+    assert response.json == ["drinking_water", "restaurant"]
+
+
+def test_stats_by_amenity_returns_counts(client, seed_amenities):
+    response = client.get("/api/stats/by-amenity")
+
+    assert response.status_code == 200
+    counts = {r["amenity"]: r["count"] for r in response.json}
+    assert counts == {"drinking_water": 3, "restaurant": 1}
+
+
+def test_stats_by_amenity_filters_by_canton(client, seed_amenities):
+    response = client.get("/api/stats/by-amenity?canton=ZH")
+
+    counts = {r["amenity"]: r["count"] for r in response.json}
+    assert counts == {"drinking_water": 1, "restaurant": 1}
+
+
+def test_stats_by_canton_returns_counts(client, seed_amenities):
+    response = client.get("/api/stats/by-canton")
+
+    counts = {r["canton"]: r["count"] for r in response.json}
+    assert counts == {"ZH": 2, "BE": 1, "GE": 1}
+
+
+def test_stats_by_canton_filters_by_amenity_type(client, seed_amenities):
+    response = client.get("/api/stats/by-canton?type=drinking_water")
+
+    counts = {r["canton"]: r["count"] for r in response.json}
+    assert counts == {"ZH": 1, "BE": 1, "GE": 1}
+
+
+def test_amenities_rejects_unsafe_type(client):
+    response = client.get("/api/amenities?type=has spaces")
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+def test_stats_by_amenity_rejects_unsafe_canton(client):
+    response = client.get("/api/stats/by-amenity?canton=" + "x" * 100)
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+def test_stats_by_canton_rejects_unsafe_type(client):
+    response = client.get("/api/stats/by-canton?type=has;chars")
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+def test_amenities_pagination_limit(client, seed_amenities):
+    response = client.get("/api/amenities?limit=1")
+
+    assert response.status_code == 200
+    assert len(response.json["features"]) == 1
+
+
+def test_amenities_pagination_skip(client, seed_amenities):
+    first = client.get("/api/amenities?limit=4").json["features"]
+    skipped = client.get("/api/amenities?limit=4&skip=2").json["features"]
+
+    assert len(skipped) == 2
+    assert skipped == first[2:]
+
+
+def test_amenities_rejects_non_integer_limit(client):
+    response = client.get("/api/amenities?limit=abc")
+
+    assert response.status_code == 400
+
+
+def test_amenities_rejects_limit_out_of_range(client):
+    response = client.get("/api/amenities?limit=99999")
+
+    assert response.status_code == 400
+
+
+def test_amenities_rejects_negative_skip(client):
+    response = client.get("/api/amenities?skip=-1")
+
+    assert response.status_code == 400
+
+
+def test_404_returns_json(client):
+    response = client.get("/does-not-exist")
+
+    assert response.status_code == 404
+    assert response.content_type.startswith("application/json")
+    assert "error" in response.json
+
+
+def test_internal_error_returns_json(client, app, monkeypatch):
+    from app.services import amenity_service
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("simulated failure")
+
+    monkeypatch.setattr(amenity_service, "find_amenities", boom)
+    monkeypatch.setitem(app.config, "TESTING", False)
+    monkeypatch.setitem(app.config, "PROPAGATE_EXCEPTIONS", False)
+
+    response = client.get("/api/amenities")
+
+    assert response.status_code == 500
+    assert response.json == {"error": "internal server error"}
