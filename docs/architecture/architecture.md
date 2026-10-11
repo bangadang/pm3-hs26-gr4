@@ -177,39 +177,22 @@ OSM Drinking Water Finder is a full-stack web application that visualizes OpenSt
 
 ### Data Pipeline: `backend/data_import/`
 
-Three-stage ETL process for importing OpenStreetMap data into MongoDB.
+OpenStreetMap data reaches MongoDB through a committed snapshot, so the deployed app never depends on Overpass.
 
-#### Stage 1: Download (`download_data.py`)
-- **Purpose:** Fetch OSM extract from Geofabrik (or custom URL)
-- **Input:** Environment variable `GEOFABRIK_URL` or default (Switzerland latest)
-- **Output:** `.osm.pbf` file (binary format) to `/data/` volume
-- **Features:**
-  - Skips if file already exists (idempotent)
-  - Progress bar with `tqdm`
-  - 60-second timeout
-  - Error handling with stderr logging
+#### `amenity_types.py`
+Single source of truth for what is loaded: main types (`drinking_water`, `water_point`), fallback types (`bar`, `pub`, `cafe`, `restaurant`, `supermarket`, the last from `shop=supermarket`), `classify()` and a tag whitelist that keeps the Atlas footprint small.
 
-#### Stage 2: Extract (`extract_amenities.py`)
-- **Purpose:** Parse PBF file and extract amenity-tagged elements
-- **Tool:** `osmium` library (C++ bindings for fast parsing)
-- **Logic:**
-  - Handler scans all nodes and ways
-  - Filters on `amenity` tag presence
-  - For ways: uses first valid node as representative point
-  - Outputs JSONL (one JSON document per line) to `/data/amenities.jsonl`
-- **Performance:** ~100k amenities → seconds (C++ parsing)
+#### `fetch_osm.py` (rare, by a developer)
+- Queries Overpass once per canton (26) and per amenity type (7), joins and de-duplicates the results. Separate small queries avoid the timeouts of one large query.
+- Sends a descriptive `User-Agent`, retries with backoff on 429/5xx.
+- Ways are reduced to their `center` point.
+- Writes the snapshot `data/amenities.geojson.gz` (GeoJSON FeatureCollection, committed).
 
-#### Stage 3: Load (`load_to_mongo.py`)
-- **Purpose:** Bulk-load JSONL into MongoDB with indexes
-- **Process:**
-  - Clear existing collection (idempotent)
-  - Batch insert 5000 documents at a time
-  - Transform flat JSON to GeoJSON Point geometry
-  - Create three indexes:
-    - `location` (2dsphere): Geospatial queries
-    - `amenity` (ascending): Type filtering
-    - `(canton, amenity)` (compound): Stats queries
-- **Output:** Fully indexed collection ready for queries
+#### `load_to_mongo.py`
+- Reads the GeoJSON snapshot and maps each feature to an amenity document (`location` GeoJSON Point, `category`, `canton`, trimmed `tags`, `schema_version`, `load_id`).
+- Upserts by (`type`, `osm_id`) in batches of 5000, then prunes documents from older loads. Idempotent, and it never holds two copies of the data.
+- Creates indexes: unique (`type`, `osm_id`), `location` (2dsphere), `amenity`, `category`, (`canton`, `amenity`).
+- Same code path for local MongoDB and Atlas; the target comes from `MONGO_URI` / `MONGO_DB_NAME`.
 
 ---
 
@@ -225,12 +208,10 @@ Three-stage ETL process for importing OpenStreetMap data into MongoDB.
 7. Leaflet renders map with markers
 8. Chart.js renders statistics
 
-### Data Import Flow (Files → Mongo → App)
-1. Container start: `docker compose --profile import up data_import`
-2. **Download:** Fetch `switzerland-latest.osm.pbf` → `/data/` volume
-3. **Extract:** Parse PBF with osmium → `/data/amenities.jsonl`
-4. **Load:** Bulk insert JSONL, create indexes → MongoDB `amenities` collection
-5. App queries now return populated results
+### Data Import Flow (Snapshot -> Mongo -> App)
+1. A developer refreshes the snapshot occasionally: `fetch_osm.py` -> `data/amenities.geojson.gz` (committed).
+2. `docker compose --profile seed run --rm seed` (local) or the loader with the Atlas URI (production, once) upserts it into the `amenities` collection and creates indexes.
+3. App queries now return populated results.
 
 ---
 

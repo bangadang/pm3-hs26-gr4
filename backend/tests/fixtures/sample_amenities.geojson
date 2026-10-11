@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [8.5417, 47.3769]},
+     "properties": {"osm_id": 101, "osm_type": "node", "amenity": "drinking_water", "category": "main", "canton": "ZH", "name": "Zurich Fountain", "tags": {"bottle": "yes"}}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.4474, 46.9480]},
+     "properties": {"osm_id": 102, "osm_type": "node", "amenity": "water_point", "category": "main", "canton": "BE", "name": null, "tags": {}}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [8.55, 47.38]},
+     "properties": {"osm_id": 103, "osm_type": "node", "amenity": "cafe", "category": "fallback", "canton": "ZH", "name": "Cafe Test", "tags": {}}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [8.56, 47.39]},
+     "properties": {"osm_id": 104, "osm_type": "way", "amenity": "supermarket", "category": "fallback", "canton": "ZH", "name": "Coop", "tags": {}}},
+    {"type": "Feature", "geometry": null, "properties": {"osm_id": 105, "osm_type": "node", "amenity": "cafe"}}
+  ]
+}

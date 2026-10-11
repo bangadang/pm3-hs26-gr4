@@ -63,6 +63,21 @@ def test_to_geojson_wraps_as_feature_collection():
     assert "location" not in feature["properties"]
 
 
+def test_to_geojson_hides_internal_loader_fields():
+    amenities = [
+        {
+            "osm_id": 1,
+            "category": "main",
+            "load_id": 123,
+            "schema_version": 1,
+            "location": {"type": "Point", "coordinates": [1.0, 2.0]},
+        }
+    ]
+    properties = amenity_service.to_geojson(amenities)["features"][0]["properties"]
+
+    assert properties == {"osm_id": 1, "category": "main"}
+
+
 def test_to_geojson_skips_docs_without_coordinates():
     amenities = [
         {"osm_id": 1, "location": {"type": "Point"}},  # no coordinates

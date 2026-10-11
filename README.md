@@ -20,19 +20,34 @@ Install [uv](https://docs.astral.sh/uv/) and start a local MongoDB, then:
 
 ```bash
 uv sync --project backend/app
-uv run --project backend/app python -m backend.scripts.import_data data/osm-output.json
+uv run --project backend/app python -m backend.data_import.load_to_mongo
 FLASK_ENV=development PYTHONPATH=backend uv run --project backend/app flask --app app:create_app run --debug
 ```
 
-### Loading data
+### Data
 
-Fast path, from an Overpass JSON export (`data/osm-output.json`). Works against any MongoDB; `MONGO_URI` / `MONGO_DB_NAME` are read from the environment:
+The app's data is a committed snapshot, `data/amenities.geojson.gz` (GeoJSON, a few MB). The deployed app only reads MongoDB; nothing needs Overpass at runtime.
+
+| Type | Category |
+|---|---|
+| `drinking_water`, `water_point` | main |
+| `bar`, `pub`, `cafe`, `restaurant`, `supermarket` (`shop=supermarket`) | fallback |
+
+The list lives in `backend/data_import/amenity_types.py`.
+
+**Load into local MongoDB** (dev or demo stack running):
 
 ```bash
-uv run --project backend/app python -m backend.scripts.import_data data/osm-output.json
+docker compose --profile seed run --rm seed
 ```
 
-Full pipeline from Geofabrik, in Docker: see "Import OSM data" below. Both write the same document shape (`location` GeoJSON point).
+The loader is idempotent: it upserts by OSM type and id and prunes documents from older loads, so you can run it again at any time. The same loader works for Atlas:
+
+```bash
+MONGO_URI="<atlas uri>" MONGO_DB_NAME=osm uv run --project backend/app python -m backend.data_import.load_to_mongo
+```
+
+**Refresh the snapshot** (rare): `uv run --project backend/app python -m backend.data_import.fetch_osm` queries Overpass once per canton and amenity type (about 180 small requests, a few minutes), then commit the new file and re-run the loader. See `docs/deployment/runbook.md`.
 
 ### Configuration
 
@@ -77,25 +92,6 @@ docker compose -f docker-compose.yml up
 ```
 
 The production build uses a slim Python base image with only runtime dependencies. Port 5000 is bound to `127.0.0.1` for security. The container listens on `$PORT` (default 5000).
-
-### Import OSM data
-
-Import OpenStreetMap data into MongoDB (runs the data import pipeline):
-
-```bash
-docker compose --profile import up data_import
-```
-
-The data import service will:
-1. Download OSM data from Geofabrik (configurable via `GEOFABRIK_URL`)
-2. Extract amenities using the osmium library
-3. Load results into MongoDB
-
-Set the download URL via environment variable:
-
-```bash
-GEOFABRIK_URL=https://download.geofabrik.de/europe/france-latest.osm.pbf docker compose --profile import up data_import
-```
 
 ### Stop all services
 
@@ -173,7 +169,7 @@ Common variables:
 
 - `backend/` contains the Flask application, MongoDB integration, importer, and backend tests.
 - `backend/app/` is the Flask package (app factory, blueprints, services) used by both the test suite and the Docker web image. Its uv project files (`pyproject.toml`, `uv.lock`) live here.
-- `backend/scripts/import_data.py` is the active local Overpass JSON importer.
+- `backend/data_import/` holds the Overpass fetch script and the MongoDB loader.
 - `backend/tests/` holds the pytest + testcontainers integration suite (see `backend/tests/README.md`).
 - `frontend/` contains the Jinja templates and browser assets served by Flask.
 - `data/` contains raw OSM input files and import documentation.

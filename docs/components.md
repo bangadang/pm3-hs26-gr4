@@ -23,11 +23,9 @@ osm-drinking-water-finder/
 │   │       ├── amenities.py     # API endpoints (GET /api/amenities)
 │   │       └── stats.py         # API endpoints (GET /api/stats)
 │   ├── data_import/
-│   │   ├── Dockerfile          # Multi-stage build for ETL
-│   │   ├── .dockerignore
-│   │   ├── download_data.py    # Stage 1: Download OSM .pbf from Geofabrik
-│   │   ├── extract_amenities.py # Stage 2: Parse .pbf with osmium
-│   │   └── load_to_mongo.py    # Stage 3: Bulk load to MongoDB with indexes
+│   │   ├── amenity_types.py    # Main/fallback types, classify(), tag whitelist
+│   │   ├── fetch_osm.py        # Overpass -> data/amenities.geojson.gz (rare)
+│   │   └── load_to_mongo.py    # Snapshot -> MongoDB (upsert + prune, indexes)
 │   ├── Dockerfile              # Multi-stage build for web app
 │   ├── .dockerignore
 │   └── __init__.py
@@ -150,10 +148,14 @@ db.amenities.createIndex({ "canton": 1, "amenity": 1 })        // Stats queries
 
 ### Layer 4: Data Import Pipeline
 
-Three Docker stages: Download → Extract → Load
+Committed GeoJSON snapshot, loaded into MongoDB by one loader (local and Atlas).
 
-| Stage | Input | Tool | Output | Operation |
-|-------|-------|------|--------|-----------|
+| Step | Input | Tool | Output | Operation |
+|------|-------|------|--------|-----------|
+| Fetch (rare) | Overpass API | `requests` | `data/amenities.geojson.gz` | One query per canton and type, joined |
+| Load | snapshot | `pymongo` | MongoDB collection | Upsert by (type, osm_id), prune old loads, create indexes |
+
+-------|-------|------|--------|-----------|
 | 1. Download | URL (Geofabrik) | `requests` + `tqdm` | `.osm.pbf` (binary) | HTTP GET with progress bar |
 | 2. Extract | `.osm.pbf` | `osmium` (C++) | `.jsonl` (text) | Parse + filter on `amenity` tag |
 | 3. Load | `.jsonl` | `pymongo` | MongoDB collection | Batch insert + create indexes |
@@ -270,7 +272,7 @@ db.amenities.createIndex({ "price_range": 1 })
 | Services layer | ✅ Stable | Query/aggregation logic centralized |
 | Database schema | ✅ Stable | GeoJSON Point, proper indexes |
 | Frontend JS | ✅ Stable | Vanilla JS, no framework complexity |
-| Data import pipeline | ✅ Stable | Three-stage ETL, idempotent, Docker ready |
+| Data import pipeline | ✅ Stable | Committed snapshot + idempotent loader, same path for local and Atlas |
 | Configuration | ✅ Stable | Env-based, 12-factor compliant |
 | Docker setup | ✅ Stable | Multi-stage, health checks, compose ready |
 
@@ -292,11 +294,8 @@ docker compose exec web bash
 
 ### Data Import
 ```bash
-# Import Switzerland data
-docker compose --profile import up data_import
-
-# Import different country
-GEOFABRIK_URL=https://...france.osm.pbf docker compose --profile import up data_import
+# Load the committed snapshot into the local MongoDB
+docker compose --profile seed run --rm seed
 ```
 
 ### Database Inspection
@@ -321,7 +320,7 @@ db.amenities.getIndexes()
 ✅ **Database:** Geospatial indexes, aggregation pipelines, bulk ops  
 ✅ **Configuration:** Environment-based, no hardcoded secrets  
 ✅ **Container:** Multi-stage builds, health checks, Docker Compose  
-✅ **ETL Pipeline:** Idempotent, three-stage (download, extract, load)  
+✅ **Data loading:** Idempotent snapshot loader (upsert + prune), shared by local and Atlas  
 
 ⚠️ **Areas to Enhance (see standards_review.md):**
 - Type hints
