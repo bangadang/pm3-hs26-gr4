@@ -18,14 +18,15 @@ services:
 
   web:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
       target: runtime
     restart: unless-stopped
     depends_on:
       mongo:
         condition: service_healthy
     environment:
-      - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/osm}
+      - MONGO_URI=${MONGO_URI:-mongodb://${MONGO_INITDB_ROOT_USERNAME:-admin}:${MONGO_INITDB_ROOT_PASSWORD:-changeme}@mongo:27017/osm?authSource=admin}
       - MONGO_DB_NAME=${MONGO_DB_NAME:-osm}
       - SECRET_KEY=${SECRET_KEY:-change-this-secret-key}
       - FLASK_ENV=${FLASK_ENV:-production}
@@ -48,7 +49,7 @@ services:
       mongo:
         condition: service_healthy
     environment:
-      - MONGO_URI=${MONGO_URI:-mongodb://mongo:27017/osm}
+      - MONGO_URI=${MONGO_URI:-mongodb://${MONGO_INITDB_ROOT_USERNAME:-admin}:${MONGO_INITDB_ROOT_PASSWORD:-changeme}@mongo:27017/osm?authSource=admin}
       - MONGO_DB_NAME=${MONGO_DB_NAME:-osm}
       - GEOFABRIK_URL=${GEOFABRIK_URL:-https://download.geofabrik.de/europe/switzerland-latest.osm.pbf}
     volumes:

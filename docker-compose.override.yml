@@ -3,7 +3,8 @@
 services:
   web:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
       target: builder    # builder stage still has uv + dev deps available
     command: >
       sh -c "uv sync --frozen && uv run flask --app app:create_app run --host=0.0.0.0 --debug"
@@ -12,5 +13,5 @@ services:
       - ./frontend:/frontend
     environment:
       - FLASK_ENV=development
-    ports:
+    ports: !override   # replace (not append to) the base file's localhost-only binding
       - "5000:5000"  # open on all interfaces for dev

@@ -222,3 +222,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local secrets (e.g. Atlas connection strings)
+.env.local
+*.env.local
