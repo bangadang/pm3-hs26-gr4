@@ -79,11 +79,12 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 - `find_amenities(db, bbox, amenity_type, limit, skip)`: `$geoWithin` + `$box` for bounding boxes, `amenity` filter, pagination.
 - `to_geojson()`: `FeatureCollection` of Point features; hides `location`, `load_id`, `schema_version`.
 - `count_by_amenity()`, `count_by_canton()`: `$match` / `$group` / `$sort` pipelines.
+- `stats_by_canton()`: canton totals, amenity and category breakdowns, plus `main_per_km2` from rounded static canton areas.
 
 #### Routes (`routes/`)
 - `pages.py`: `GET /` renders `index.html`; `GET /health` pings MongoDB (200 or 503).
 - `amenities.py`: `GET /api/amenities` (`bbox`, `type`, `limit` 1-5000 default 2000, `skip`), `GET /api/amenities/types`.
-- `stats.py`: `GET /api/stats/by-amenity` (`canton`), `GET /api/stats/by-canton` (`type`).
+- `stats.py`: `GET /api/stats/by-amenity` (`canton`) and `GET /api/stats/by-canton` (`type`) remain available. `GET /api/stats?group_by=canton` returns canton totals, amenity/category breakdowns, and main points per km² using static canton areas; unsupported or missing `group_by` returns HTTP 400 with an `error` object.
 
 #### Document shape
 ```json
