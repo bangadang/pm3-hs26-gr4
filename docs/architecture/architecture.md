@@ -74,16 +74,21 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 
 #### Validation (`validation.py`)
 - `is_safe_identifier(value)` accepts `None` or `[A-Za-z0-9_-]{1,64}`; used for `type` and `canton`.
+- `parse_nearest_args(args)` returns `(lat, lon, radius)` or raises `ValueError` with the message sent in the `400` response (finite numbers, lat -90..90, lon -180..180).
 
 #### Services (`services/amenity_service.py`)
 - `find_amenities(db, bbox, amenity_type, limit, skip)`: `$geoWithin` + `$box` for bounding boxes, `amenity` filter, pagination.
 - `to_geojson()`: `FeatureCollection` of Point features; hides `location`, `load_id`, `schema_version`.
 - `count_by_amenity()`, `count_by_canton()`: `$match` / `$group` / `$sort` pipelines.
 
+#### Services (`services/nearest_service.py`)
+- `find_nearest(db, lat, lon, radius_m)`: `$geoNear` on the 2dsphere index, filtered by `category` (`main`, then `fallback` if empty), limited to 10, distance rounded to metres.
+
 #### Routes (`routes/`)
 - `pages.py`: `GET /` renders `index.html`; `GET /health` pings MongoDB (200 or 503).
 - `amenities.py`: `GET /api/amenities` (`bbox`, `type`, `limit` 1-5000 default 2000, `skip`), `GET /api/amenities/types`.
 - `stats.py`: `GET /api/stats/by-amenity` (`canton`), `GET /api/stats/by-canton` (`type`).
+- `nearest.py`: `GET /api/nearest` (`lat`, `lon`, `radius` in metres, 1-50000, default 2000). Returns up to 10 `main` points as GeoJSON, nearest first, each with `properties.distance_m`. If no `main` point is within the radius, `fallback` points are returned instead and the collection carries `"fallback": true`. Missing or invalid parameters answer `400`.
 
 #### Document shape
 ```json

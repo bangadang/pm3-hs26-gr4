@@ -14,7 +14,7 @@
 - Simple frontend: map of the visible area, type dropdown (main and fallback types), canton chart.
 
 ## Roadmap
-1. **Nearest point:** `GET /api/nearest?lat&lon&radius`: nearest `main` point within the radius; if none, the nearest `fallback` points; return distance and a straight-line route (street routing can be added later). Uses `$nearSphere` on the existing 2dsphere index.
+1. **Nearest point:** `GET /api/nearest` is implemented (nearest `main` points within the radius, else `fallback`, with distances, via `$geoNear`). Still open: a UI for it (list, location button) and a straight-line route (street routing can be added later).
 2. **Map performance:** the map already loads by viewport; add marker clustering (15,217 main points, API limit 5,000 per request).
 3. **Data operations:** migration scaffolding based on `schema_version`, Atlas backup routine (`mongodump`), periodic snapshot refresh.
 4. **Quality:** API documentation (OpenAPI), type checking in CI, coverage measurement, browser smoke test in CI.

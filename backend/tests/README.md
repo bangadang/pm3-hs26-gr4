@@ -16,6 +16,7 @@ CI (`.github/workflows/ci.yml`, job `test`) runs the same command on every pull 
 | File | Covers |
 |---|---|
 | `test_routes.py` | API contract against a real MongoDB: `/health` (200 and 503), `/` and the elements the frontend scripts need, amenity filters (`type`, `bbox`, pagination), stats endpoints, parameter validation (400s), JSON `404`/`500` |
+| `test_nearest.py` | `GET /api/nearest`: ordering, radius, `main` -> `fallback`, limit of 10, input validation (400s), `parse_nearest_args` |
 | `test_amenity_service.py` | `to_geojson` (including hidden internal fields), query and aggregation helpers |
 | `test_app_factory.py` | `create_app`, e.g. refusing to start without `SECRET_KEY` |
 | `test_amenity_types.py` | `classify()` and tag whitelist (main and fallback types, `shop=supermarket`) |
