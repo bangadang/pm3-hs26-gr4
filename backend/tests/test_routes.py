@@ -96,6 +96,35 @@ def test_amenities_types_lists_distinct_sorted(client, seed_amenities):
     assert response.json == ["drinking_water", "restaurant"]
 
 
+def test_stats_group_by_canton_returns_breakdowns_and_density(client, seed_amenities):
+    response = client.get("/api/stats?group_by=canton")
+
+    assert response.status_code == 200
+    stats = {row["canton"]: row for row in response.json}
+    assert stats["ZH"] == {
+        "canton": "ZH",
+        "total": 2,
+        "by_amenity": {"drinking_water": 1, "restaurant": 1},
+        "by_category": {"main": 1, "fallback": 1},
+        "main_per_km2": round(1 / 1729, 4),
+    }
+    assert stats["BE"]["by_category"] == {"main": 1, "fallback": 0}
+
+
+def test_stats_group_by_rejects_invalid_group(client):
+    response = client.get("/api/stats?group_by=amenity")
+
+    assert response.status_code == 400
+    assert response.json == {"error": "group_by must be canton"}
+
+
+def test_stats_group_by_requires_group_parameter(client):
+    response = client.get("/api/stats")
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
 def test_stats_by_amenity_returns_counts(client, seed_amenities):
     response = client.get("/api/stats/by-amenity")
 
