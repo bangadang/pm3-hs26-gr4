@@ -10,6 +10,7 @@ Usage: python -m backend.data_import.load_to_mongo [snapshot.geojson[.gz]]
 import gzip
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -25,6 +26,9 @@ MONGO_DB_NAME = os.environ.get("MONGO_DB_NAME", "osm")
 DEFAULT_INPUT = os.environ.get("AMENITY_SNAPSHOT_PATH", "data/amenities.geojson.gz")
 BATCH_SIZE = 5000
 SCHEMA_VERSION = 1
+# Conservative geographic bounds around Switzerland, in GeoJSON order (lon/lat).
+# Overpass fetches are canton-scoped; this guard also rejects corrupt snapshots.
+SWITZERLAND_BOUNDS = (5.9, 45.7, 10.6, 47.9)
 
 
 def read_features(path: Path | str) -> list[dict[str, Any]]:
@@ -35,12 +39,33 @@ def read_features(path: Path | str) -> list[dict[str, Any]]:
         return json.load(source).get("features", [])
 
 
+def _valid_coordinates(coordinates: Any) -> bool:
+    """Return whether coordinates are a finite, in-range GeoJSON lon/lat pair."""
+    if not isinstance(coordinates, (list, tuple)) or len(coordinates) != 2:
+        return False
+    lon, lat = coordinates
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in coordinates):
+        return False
+    if not all(math.isfinite(value) for value in coordinates):
+        return False
+    return -180 <= lon <= 180 and -90 <= lat <= 90
+
+
+def _inside_switzerland(coordinates: list[float] | tuple[float, float]) -> bool:
+    """Check whether a point falls within Switzerland's conservative bounds."""
+    lon, lat = coordinates
+    min_lon, min_lat, max_lon, max_lat = SWITZERLAND_BOUNDS
+    return min_lon <= lon <= max_lon and min_lat <= lat <= max_lat
+
+
 def feature_to_document(feature: dict[str, Any], load_id: int) -> dict[str, Any] | None:
     """Transform a GeoJSON feature into an amenity document, or None if invalid."""
     geometry = feature.get("geometry") or {}
     props = feature.get("properties") or {}
     coordinates = geometry.get("coordinates")
-    if geometry.get("type") != "Point" or not coordinates or len(coordinates) != 2:
+    if geometry.get("type") != "Point" or not _valid_coordinates(coordinates):
+        return None
+    if not _inside_switzerland(coordinates):
         return None
     if not all(props.get(key) is not None for key in ("osm_id", "osm_type", "amenity")):
         return None
@@ -70,11 +95,36 @@ def create_indexes(collection) -> None:
 
 def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -> dict[str, int]:
     """Upsert the snapshot into the amenities collection and prune stale documents."""
-    load_id = int(time.time())
+    load_id = time.time_ns()
     features = read_features(path)
-    documents = [doc for feature in features if (doc := feature_to_document(feature, load_id))]
-    skipped = len(features) - len(documents)
-    if skipped:
+    documents: list[dict[str, Any]] = []
+    invalid_coordinates = outside_switzerland = missing_canton = skipped = 0
+    for feature in features:
+        geometry = feature.get("geometry") or {}
+        coordinates = geometry.get("coordinates")
+        if geometry.get("type") != "Point" or not _valid_coordinates(coordinates):
+            invalid_coordinates += 1
+            skipped += 1
+            continue
+        if not _inside_switzerland(coordinates):
+            outside_switzerland += 1
+            skipped += 1
+            continue
+        document = feature_to_document(feature, load_id)
+        if document is None:
+            skipped += 1
+            continue
+        documents.append(document)
+        if not document.get("canton"):
+            missing_canton += 1
+
+    if invalid_coordinates:
+        log.warning("Discarded %d features with invalid coordinates.", invalid_coordinates)
+    if outside_switzerland:
+        log.warning("Discarded %d features outside Switzerland.", outside_switzerland)
+    if missing_canton:
+        log.warning("Loaded %d POIs without a canton.", missing_canton)
+    if skipped and not (invalid_coordinates or outside_switzerland):
         log.warning("Skipped %d invalid features.", skipped)
 
     with MongoClient(uri, serverSelectionTimeoutMS=10000) as client:
@@ -106,10 +156,22 @@ def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -
             log.info("Could not read collection stats: %s", exc)
 
     log.info(
-        "Loaded %d documents (%d new, %d updated), pruned %d stale. Storage: %.1f MB.",
-        len(documents), upserted, modified, pruned, size_mb,
+        "Loaded %d documents (%d new, %d updated), pruned %d stale. "
+        "Skipped %d total (%d invalid coordinates, %d outside Switzerland); "
+        "%d without canton. Storage: %.1f MB.",
+        len(documents), upserted, modified, pruned, skipped, invalid_coordinates,
+        outside_switzerland, missing_canton, size_mb,
     )
-    return {"loaded": len(documents), "new": upserted, "updated": modified, "pruned": pruned, "skipped": skipped}
+    return {
+        "loaded": len(documents),
+        "new": upserted,
+        "updated": modified,
+        "pruned": pruned,
+        "skipped": skipped,
+        "invalid_coordinates": invalid_coordinates,
+        "outside_switzerland": outside_switzerland,
+        "missing_canton": missing_canton,
+    }
 
 
 def main() -> None:

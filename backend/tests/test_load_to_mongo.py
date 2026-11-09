@@ -23,6 +23,25 @@ def test_invalid_features_are_rejected():
     assert feature_to_document(read_features(SAMPLE)[-1], 1) is None
 
 
+def test_invalid_and_out_of_range_coordinates_are_rejected():
+    feature = read_features(SAMPLE)[0]
+    for coordinates in ([None, 47.3], [float("nan"), 47.3], [181, 47.3], [8.5]):
+        invalid = {**feature, "geometry": {"type": "Point", "coordinates": coordinates}}
+        assert feature_to_document(invalid, 1) is None
+
+
+def test_features_outside_switzerland_are_rejected():
+    feature = read_features(SAMPLE)[0]
+    outside = {**feature, "geometry": {"type": "Point", "coordinates": [12.0, 50.0]}}
+    assert feature_to_document(outside, 1) is None
+
+
+def test_features_without_canton_are_kept_for_counting():
+    feature = read_features(SAMPLE)[0]
+    feature["properties"] = {**feature["properties"], "canton": None}
+    assert feature_to_document(feature, 1)["canton"] is None
+
+
 def test_read_features_handles_gzip(tmp_path):
     gz = tmp_path / "s.geojson.gz"
     with SAMPLE.open("rb") as src, gzip.open(gz, "wb") as dst:
@@ -49,7 +68,43 @@ def test_load_inserts_valid_features_and_creates_indexes(mongo_container, clean_
         assert collection.count_documents({}) == 4
         assert collection.count_documents({"category": "fallback"}) == 2
         indexes = set(collection.index_information())
-    assert {"location_2dsphere", "amenity_1", "category_1"} <= indexes
+    assert {
+        "location_2dsphere",
+        "amenity_1",
+        "category_1",
+        "canton_1_amenity_1",
+    } <= indexes
+
+
+@pytest.mark.integration
+def test_load_counts_discarded_features_and_missing_canton(mongo_container, clean_db, tmp_path, caplog):
+    import json
+
+    features = read_features(SAMPLE)
+    features[0]["properties"]["canton"] = None
+    features.extend([
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [12.0, 50.0]},
+            "properties": {"osm_id": 201, "osm_type": "node", "amenity": "cafe"},
+        },
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [float("nan"), 47.3]},
+            "properties": {"osm_id": 202, "osm_type": "node", "amenity": "cafe"},
+        },
+    ])
+    snapshot = tmp_path / "snapshot.geojson"
+    snapshot.write_text(json.dumps({"features": features}), encoding="utf-8")
+
+    result = load(snapshot, mongo_container, clean_db)
+
+    assert result["loaded"] == 4
+    assert result["skipped"] == 3
+    assert result["invalid_coordinates"] == 2
+    assert result["outside_switzerland"] == 1
+    assert result["missing_canton"] == 1
+    assert "Loaded 1 POIs without a canton." in caplog.text
 
 
 @pytest.mark.integration

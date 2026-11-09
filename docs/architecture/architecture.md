@@ -80,6 +80,7 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 - `find_amenities(db, bbox, amenity_type, limit, skip)`: `$geoWithin` + `$box` for bounding boxes, `amenity` filter, pagination.
 - `to_geojson()`: `FeatureCollection` of Point features; hides `location`, `load_id`, `schema_version`.
 - `count_by_amenity()`, `count_by_canton()`: `$match` / `$group` / `$sort` pipelines.
+- `stats_by_canton()`: canton totals, amenity and category breakdowns, plus `main_per_km2` from rounded static canton areas.
 
 #### Services (`services/nearest_service.py`)
 - `find_nearest(db, lat, lon, radius_m)`: `$geoNear` on the 2dsphere index, filtered by `category` (`main`, then `fallback` if empty), limited to 10, distance rounded to metres.
@@ -87,8 +88,8 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 #### Routes (`routes/`)
 - `pages.py`: `GET /` renders `index.html`; `GET /health` pings MongoDB (200 or 503).
 - `amenities.py`: `GET /api/amenities` (`bbox`, `type`, `limit` 1-5000 default 2000, `skip`), `GET /api/amenities/types`.
-- `stats.py`: `GET /api/stats/by-amenity` (`canton`), `GET /api/stats/by-canton` (`type`).
 - `nearest.py`: `GET /api/nearest` (`lat`, `lon`, `radius` in metres, 1-50000, default 2000). Returns up to 10 `main` points as GeoJSON, nearest first, each with `properties.distance_m`. If no `main` point is within the radius, `fallback` points are returned instead and the collection carries `"fallback": true`. Missing or invalid parameters answer `400`.
+- `stats.py`: `GET /api/stats/by-amenity` (`canton`) and `GET /api/stats/by-canton` (`type`) remain available. `GET /api/stats?group_by=canton` returns canton totals, amenity/category breakdowns, and main points per km² using static canton areas; unsupported or missing `group_by` returns HTTP 400 with an `error` object.
 
 #### Document shape
 ```json
