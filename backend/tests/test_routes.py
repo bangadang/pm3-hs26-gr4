@@ -40,6 +40,7 @@ def test_index_has_the_elements_the_scripts_need(client):
     for script in ("js/api.js", "js/map.js", "js/sidebar.js", "js/app.js"):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
+    assert "leaflet.markercluster" in html
 
 
 def test_statistik_has_the_elements_the_scripts_need(client):
