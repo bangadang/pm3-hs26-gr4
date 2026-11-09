@@ -88,7 +88,7 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 #### Routes (`routes/`)
 - `pages.py`: `GET /` renders `index.html`; `GET /health` pings MongoDB (200 or 503).
 - `amenities.py`: `GET /api/amenities` (`bbox`, `type`, `category` `main`|`fallback`, `limit` 1-5000 default 2000, `skip`), `GET /api/amenities/types`.
-- `nearest.py`: `GET /api/nearest` (`lat`, `lon`, `radius` in metres, 1-50000, default 2000). Returns up to 10 `main` points as GeoJSON, nearest first, each with `properties.distance_m`. If no `main` point is within the radius, `fallback` points are returned instead and the collection carries `"fallback": true`. Missing or invalid parameters answer `400`.
+- `nearest.py`: `GET /api/nearest` (`lat`, `lon`, `radius` in metres, 1-50000, default 2000). Returns up to 10 `main` points as GeoJSON, nearest first, each with `properties.distance_m`. If no `main` point is within the radius, `fallback` points are returned instead and the collection carries `"fallback": true`. With `category` (`main`, `fallback`, `all`) exactly those points are returned (`all` mixed by distance), without the automatic fallback; the map's nearby list uses this to follow the checked categories. Missing or invalid parameters answer `400`.
 - `stats.py`: `GET /api/stats/by-amenity` (`canton`) and `GET /api/stats/by-canton` (`type`) remain available. `GET /api/stats?group_by=canton` returns canton totals, amenity/category breakdowns, and main points per km² using static canton areas; unsupported or missing `group_by` returns HTTP 400 with an `error` object.
 
 #### Document shape

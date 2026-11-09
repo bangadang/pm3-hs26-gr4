@@ -13,6 +13,16 @@ function renderCategoryCounts(cantonStats) {
   });
 }
 
+// The checked categories, e.g. ["main", "fallback"].
+function selectedCategories() {
+  return $("#category-list input[type=checkbox]:checked").map((index, input) => input.value).get();
+}
+
+// Checks a category as if the user had clicked it.
+function enableCategory(category) {
+  $(`#category-list input[value=${category}]`).prop("checked", true).trigger("change");
+}
+
 // Enables the category checkboxes; onToggle(category, checked) runs on every change.
 function initCategoryToggles(onToggle) {
   $("#category-list input[type=checkbox]")

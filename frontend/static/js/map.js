@@ -101,6 +101,14 @@ function currentBbox() {
   return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
 }
 
+// Unique key of an OSM element, e.g. "node/123".
+function featureKey(feature) {
+  return `${feature.properties.type}/${feature.properties.osm_id}`;
+}
+
+// Markers in the category layers by featureKey, to find them from the nearby list.
+const markerIndex = new Map();
+
 function markerFor(feature) {
   const [lon, lat] = feature.geometry.coordinates;
   const icons = MARKER_ICONS[feature.properties.category] || MARKER_ICONS.fallback;
@@ -109,13 +117,22 @@ function markerFor(feature) {
   // Built on each open, so thousands of markers do not create popups up front,
   // and the route starts at the user's position once it is known (location.js).
   marker.bindPopup(() => popupFor(feature.properties, marker.getLatLng(), userLocation), POPUP_OPTIONS);
-  marker.on("popupopen", () => marker.setIcon(icons.selected));
-  marker.on("popupclose", () => marker.setIcon(icons.normal));
+  // "pointselect"/"pointdeselect" tell other parts (nearby list) which point is open.
+  marker.on("popupopen", () => {
+    marker.setIcon(icons.selected);
+    map.fire("pointselect", { feature });
+  });
+  marker.on("popupclose", () => {
+    marker.setIcon(icons.normal);
+    map.fire("pointdeselect", { feature });
+  });
   return marker;
 }
 
 function addPoints(category, features) {
-  categoryLayers[category].addLayers(features.map(markerFor));
+  const markers = features.map(markerFor);
+  markers.forEach((marker) => markerIndex.set(featureKey(marker.feature), marker));
+  categoryLayers[category].addLayers(markers);
 }
 
 function setCategoryVisible(category, visible) {

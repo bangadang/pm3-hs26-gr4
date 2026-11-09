@@ -231,6 +231,59 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   font-weight: 600;
 }
 
+.nearby-notice { margin: 0; font-size: 14px; color: var(--color-muted); }
+.nearby-notice.error { color: var(--color-error); font-weight: 600; }
+
+.nearby-item {
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.nearby-item:hover { background: var(--color-surface-muted); }
+.nearby-item.is-active {
+  border: 2px solid var(--color-accent);
+  padding: 9px 13px;
+  background: var(--color-accent-tint);
+}
+.nearby-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: #FFFFFF;
+}
+.nearby-icon-fallback { width: 28px; height: 28px; margin: 0 6px; border-radius: 6px; background: var(--color-fallback); }
+.nearby-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nearby-name { font-weight: 600; overflow-wrap: anywhere; }
+.nearby-info { font-size: 14px; color: var(--color-muted); }
+.nearby-distance { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.link-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.link-button:hover { color: var(--color-accent-hover); text-decoration: underline; }
+
+/* Dashed straight line from the user to the selected nearby point. */
+.nearby-line { stroke: var(--color-accent); }
+
 .nearby-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 
 .map { position: relative; min-height: 0; background: var(--color-map-bg); font-family: var(--font-body); }
@@ -453,6 +506,9 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .map-layout { grid-template-columns: minmax(0, 1fr); }
   .map { order: -1; height: 60vh; }
   .sidebar { overflow: visible; border-right: 0; border-top: 1px solid var(--color-border); padding: 20px 16px; }
+
+  /* On the phone the nearby list matters most: right below the map. */
+  .nearby-section { order: -1; }
 
   .map-legend { padding: 8px 12px; font-size: 12px; }
   .map-legend-title { display: none; }

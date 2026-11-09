@@ -17,7 +17,7 @@ const state = {
 // Drops points already on the map (pages without sort order, overlapping areas).
 function onlyNew(features, seen) {
   return features.filter((feature) => {
-    const key = `${feature.properties.type}/${feature.properties.osm_id}`;
+    const key = featureKey(feature);
     if (seen.has(key)) {
       return false;
     }
@@ -115,6 +115,7 @@ function onCategoryToggle(category, visible) {
     state.fallbackVisible = visible;
     loadFallbackInView().catch(showLoadError);
   }
+  setNearbyCategories(selectedCategories());
 }
 
 async function loadCategoryCounts() {
@@ -125,7 +126,8 @@ $(function () {
   initMap();
   setCategoryVisible("main", true);
   initCategoryToggles(onCategoryToggle);
-  initLocateButton(() => $("#nearby-list .empty-hint").remove(), { earlyLocation: window.earlyLocation });
+  initNearby(selectedCategories());
+  initLocateButton((latlng) => loadNearby(latlng), { earlyLocation: window.earlyLocation });
   map.on("moveend", () => loadFallbackInView().catch(showLoadError));
   map.on("popupopen", () => { state.popupOpen = true; });
   map.on("popupclose", () => {

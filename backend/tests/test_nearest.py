@@ -82,6 +82,50 @@ def test_nearest_returns_empty_when_nothing_in_radius(client, seed_nearest):
 
 
 @pytest.mark.integration
+def test_nearest_category_all_mixes_categories_by_distance(client, seed_nearest):
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "radius": 5000, "category": "all"}
+    )
+
+    assert response.json["fallback"] is False
+    assert _names(response) == [
+        "Near Restaurant", "Near Fountain", "Far Supermarket", "Far Fountain"
+    ]
+
+
+@pytest.mark.integration
+def test_nearest_category_fallback_returns_only_fallback(client, seed_nearest):
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "radius": 5000, "category": "fallback"}
+    )
+
+    assert response.json["fallback"] is False
+    assert _names(response) == ["Near Restaurant", "Far Supermarket"]
+
+
+@pytest.mark.integration
+def test_nearest_category_main_does_not_fall_back(client, seed_nearest):
+    # Around the restaurant, 20 m: no fountain; without category this falls back.
+    response = client.get(
+        "/api/nearest",
+        query_string={"lat": 47.3780, "lon": 8.5404, "radius": 20, "category": "main"},
+    )
+
+    assert response.json["fallback"] is False
+    assert response.json["features"] == []
+
+
+@pytest.mark.integration
+def test_nearest_rejects_unknown_category(client):
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "category": "toilets"}
+    )
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+@pytest.mark.integration
 def test_nearest_returns_at_most_ten(db, client):
     db.amenities.insert_many(
         [

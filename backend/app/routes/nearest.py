@@ -14,4 +14,10 @@ def nearest() -> Response | tuple[dict[str, str], int]:
     except ValueError as exc:
         return {"error": str(exc)}, 400
 
-    return jsonify(nearest_service.find_nearest(current_app.db, lat, lon, radius))
+    category = request.args.get("category")
+    if category is not None and category not in nearest_service.CATEGORY_CHOICES:
+        return {"error": "category must be main, fallback or all"}, 400
+
+    return jsonify(
+        nearest_service.find_nearest(current_app.db, lat, lon, radius, category)
+    )

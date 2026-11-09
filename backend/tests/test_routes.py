@@ -36,12 +36,14 @@ def test_index_has_the_elements_the_scripts_need(client):
     html = client.get("/").get_data(as_text=True)
 
     element_ids = (
-        "map", "status", "category-list", "nearby-list", "locate-button", "location-message"
+        "map", "status", "category-list", "nearby-list", "nearby-notice",
+        "locate-button", "location-message",
     )
     for element_id in element_ids:
         assert f'id="{element_id}"' in html
     for script in (
-        "js/api.js", "js/popup.js", "js/map.js", "js/location.js", "js/sidebar.js", "js/app.js"
+        "js/api.js", "js/popup.js", "js/map.js", "js/location.js", "js/nearby.js",
+        "js/sidebar.js", "js/app.js",
     ):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
