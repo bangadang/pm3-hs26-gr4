@@ -46,6 +46,13 @@ function tagValue(tags, key) {
   return TAG_VALUES[value] || value;
 }
 
+// "Bahnhofstrasse 1, 8001 Zürich" from the addr:* tags, or null.
+function addressOf(tags) {
+  const street = [tags["addr:street"], tags["addr:housenumber"]].filter(Boolean).join(" ");
+  const place = [tags["addr:postcode"], tags["addr:city"]].filter(Boolean).join(" ");
+  return [street, place].filter(Boolean).join(", ") || null;
+}
+
 function osmUrl(properties) {
   if (!OSM_ELEMENT_TYPES.includes(properties.type) || !Number.isInteger(properties.osm_id)) {
     return null;
@@ -103,6 +110,10 @@ function popupFor(properties, latlng) {
     .filter((row) => row.value);
   if (tags.opening_hours) {
     known.push({ label: "Öffnungszeiten", value: tags.opening_hours });
+  }
+  const address = addressOf(tags);
+  if (address) {
+    known.push({ label: "Adresse", value: address });
   }
   if (known.length === 0) {
     box.appendChild(element("p", "poi-hint", "Keine Zusatzangaben in OSM."));

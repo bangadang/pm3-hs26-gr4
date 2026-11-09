@@ -68,7 +68,7 @@ The frontend is intentionally simple: no framework, no build step, no clustering
 |-----------|-------|-----------|---------|
 | `pages` | `GET /` | | Render `index.html` |
 | `pages` | `GET /health` | | `{"status": "ok"}`, or 503 `{"status": "degraded"}` when MongoDB does not answer a ping |
-| `amenities` | `GET /api/amenities` | `bbox=minLon,minLat,maxLon,maxLat`, `type`, `limit` (1-5000, default 2000), `skip` (>= 0) | GeoJSON `FeatureCollection` |
+| `amenities` | `GET /api/amenities` | `bbox=minLon,minLat,maxLon,maxLat`, `type`, `category` (`main` or `fallback`), `limit` (1-5000, default 2000), `skip` (>= 0) | GeoJSON `FeatureCollection` |
 | `amenities` | `GET /api/amenities/types` | | Sorted list of distinct `amenity` values |
 | `stats` | `GET /api/stats/by-amenity` | `canton` | `[{"amenity", "count"}]`, descending |
 | `stats` | `GET /api/stats/by-canton` | `type` | `[{"canton", "count"}]`, descending |

@@ -7,6 +7,7 @@ amenities_bp = Blueprint("amenities", __name__)
 
 DEFAULT_LIMIT = 2000
 MAX_LIMIT = 5000
+CATEGORIES = ("main", "fallback")
 
 
 @amenities_bp.get("")
@@ -31,6 +32,10 @@ def list_amenities() -> Response | tuple[dict[str, str], int]:
     if not is_safe_identifier(amenity_type):
         return {"error": "type must be a short alphanumeric identifier"}, 400
 
+    category = request.args.get("category")
+    if category is not None and category not in CATEGORIES:
+        return {"error": "category must be main or fallback"}, 400
+
     try:
         limit = int(request.args.get("limit", DEFAULT_LIMIT))
         skip = int(request.args.get("skip", 0))
@@ -42,7 +47,8 @@ def list_amenities() -> Response | tuple[dict[str, str], int]:
         return {"error": "skip must be non-negative"}, 400
 
     amenities = amenity_service.find_amenities(
-        db, bbox=bbox, amenity_type=amenity_type, limit=limit, skip=skip
+        db, bbox=bbox, amenity_type=amenity_type, limit=limit, skip=skip,
+        category=category,
     )
     return jsonify(amenity_service.to_geojson(amenities))
 

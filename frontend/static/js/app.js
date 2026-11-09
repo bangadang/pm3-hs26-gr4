@@ -1,40 +1,119 @@
-// Map page: loads all drinking-water points once and the category counts.
+// Map page: drinking water is loaded once in full; gastronomy and shops are loaded for the
+// visible area when switched on and zoomed in far enough.
 const PAGE_SIZE = 5000; // maximum the API allows per request
-const MAIN_TYPES = ["drinking_water", "water_point"];
+const FALLBACK_MIN_ZOOM = 12;
 
-// Loads one type page by page and puts each page on the map as soon as it arrives.
-async function loadType(type, seen) {
-  for (let skip = 0; ; skip += PAGE_SIZE) {
-    const params = new URLSearchParams({ type, limit: PAGE_SIZE, skip });
-    const data = await getJson(`/api/amenities?${params}`);
-    // Pages use skip without a sort order, so drop the rare point seen twice.
-    const fresh = data.features.filter((feature) => {
-      const key = `${feature.properties.type}/${feature.properties.osm_id}`;
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-    addPoints(fresh);
-    setStatus(`Lade Trinkwasserstellen… ${formatCount(seen.size)}`);
-    if (data.features.length < PAGE_SIZE) {
-      return;
+const state = {
+  mainVisible: true,
+  mainLoaded: 0,
+  mainLoading: true,
+  fallbackVisible: false,
+  fallbackLoading: false,
+  fallbackSeen: new Set(),
+  popupOpen: false,
+  reloadAfterPopup: false
+};
+
+// Drops points already on the map (pages without sort order, overlapping areas).
+function onlyNew(features, seen) {
+  return features.filter((feature) => {
+    const key = `${feature.properties.type}/${feature.properties.osm_id}`;
+    if (seen.has(key)) {
+      return false;
     }
+    seen.add(key);
+    return true;
+  });
+}
+
+function fallbackZoomedOut() {
+  return map.getZoom() < FALLBACK_MIN_ZOOM;
+}
+
+function updateStatus() {
+  const parts = [];
+  if (state.mainLoading) {
+    parts.push(`Lade Trinkwasserstellen… ${formatCount(state.mainLoaded)}`);
+  } else if (state.mainVisible) {
+    parts.push(`${formatCount(state.mainLoaded)} Trinkwasserstellen auf der Karte.`);
+  }
+  if (state.fallbackVisible) {
+    parts.push(fallbackZoomedOut()
+      ? "Für Gastronomie & Läden weiter hineinzoomen."
+      : "Gastronomie & Läden im sichtbaren Ausschnitt eingeblendet.");
+  }
+  if (!state.mainVisible && !state.fallbackVisible) {
+    parts.push("Keine Kategorie ausgewählt.");
+  }
+  setStatus(parts.join(" "));
+
+  let hint = null;
+  if (state.mainLoading) {
+    hint = "Lade Trinkwasserstellen…";
+  } else if (state.fallbackLoading) {
+    hint = "Lade Gastronomie & Läden…";
+  } else if (state.fallbackVisible && fallbackZoomedOut()) {
+    hint = "Für Gastronomie & Läden hineinzoomen";
+  }
+  setMapHint(hint);
+  $("#map").attr("aria-busy", String(state.mainLoading || state.fallbackLoading));
+}
+
+async function loadMainPoints() {
+  const seen = new Set();
+  try {
+    for (let skip = 0; ; skip += PAGE_SIZE) {
+      const params = new URLSearchParams({ category: "main", limit: PAGE_SIZE, skip });
+      const data = await getJson(`/api/amenities?${params}`);
+      addPoints("main", onlyNew(data.features, seen));
+      state.mainLoaded = seen.size;
+      updateStatus();
+      if (data.features.length < PAGE_SIZE) {
+        break;
+      }
+    }
+  } finally {
+    state.mainLoading = false;
+    updateStatus();
   }
 }
 
-async function loadAllPoints() {
-  setStatus("Lade Trinkwasserstellen…");
-  $("#map").attr("aria-busy", "true");
-  const seen = new Set();
+async function loadFallbackInView() {
+  if (!state.fallbackVisible || fallbackZoomedOut()) {
+    setCategoryVisible("fallback", false);
+    updateStatus();
+    return;
+  }
+  setCategoryVisible("fallback", true);
+  // Adding markers re-renders the clusters, which closes an open popup.
+  // Wait until it is closed; the autopan of a popup would otherwise close it at once.
+  if (state.popupOpen) {
+    state.reloadAfterPopup = true;
+    return;
+  }
+  state.fallbackLoading = true;
+  updateStatus();
   try {
-    for (const type of MAIN_TYPES) {
-      await loadType(type, seen);
+    const params = new URLSearchParams({ category: "fallback", bbox: currentBbox(), limit: PAGE_SIZE });
+    const data = await getJson(`/api/amenities?${params}`);
+    const fresh = onlyNew(data.features, state.fallbackSeen);
+    if (fresh.length > 0) {
+      addPoints("fallback", fresh);
     }
-    setStatus(`${formatCount(seen.size)} Trinkwasserstellen geladen.`);
   } finally {
-    $("#map").attr("aria-busy", "false");
+    state.fallbackLoading = false;
+    updateStatus();
+  }
+}
+
+function onCategoryToggle(category, visible) {
+  if (category === "main") {
+    state.mainVisible = visible;
+    setCategoryVisible("main", visible);
+    updateStatus();
+  } else {
+    state.fallbackVisible = visible;
+    loadFallbackInView().catch(showLoadError);
   }
 }
 
@@ -44,6 +123,17 @@ async function loadCategoryCounts() {
 
 $(function () {
   initMap();
-  loadAllPoints().catch(showLoadError);
+  setCategoryVisible("main", true);
+  initCategoryToggles(onCategoryToggle);
+  map.on("moveend", () => loadFallbackInView().catch(showLoadError));
+  map.on("popupopen", () => { state.popupOpen = true; });
+  map.on("popupclose", () => {
+    state.popupOpen = false;
+    if (state.reloadAfterPopup) {
+      state.reloadAfterPopup = false;
+      loadFallbackInView().catch(showLoadError);
+    }
+  });
+  loadMainPoints().catch(showLoadError);
   loadCategoryCounts().catch(showLoadError);
 });

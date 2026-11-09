@@ -94,6 +94,20 @@ def test_amenities_filters_by_type(client, seed_amenities):
     assert data["features"][0]["properties"]["name"] == "Zurich Restaurant"
 
 
+def test_amenities_filters_by_category(client, seed_amenities):
+    response = client.get("/api/amenities?category=fallback&bbox=8.5,47.3,8.6,47.4")
+
+    names = [f["properties"]["name"] for f in response.json["features"]]
+    assert names == ["Zurich Restaurant"]
+
+
+def test_amenities_rejects_unknown_category(client):
+    response = client.get("/api/amenities?category=toilets")
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
 def test_amenities_filters_by_bbox(client, seed_amenities):
     response = client.get("/api/amenities?bbox=8.5,47.3,8.6,47.4")
 

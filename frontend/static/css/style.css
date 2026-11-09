@@ -226,9 +226,9 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 
 .map { position: relative; min-height: 0; background: var(--color-map-bg); font-family: var(--font-body); }
 
-/* Loading hint on the map while points arrive. */
-.map[aria-busy="true"]::after {
-  content: "Lade Trinkwasserstellen…";
+/* Short hint on top of the map, e.g. while points arrive (set by setMapHint). */
+.map[data-hint]::after {
+  content: attr(data-hint);
   position: absolute;
   top: 16px;
   left: 50%;
@@ -261,6 +261,23 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .drop-marker.is-selected .drop {
   border-width: 3px;
   box-shadow: 0 0 0 6px rgba(22, 101, 168, 0.25), 0 4px 10px rgba(14, 39, 48, 0.35);
+}
+
+/* Square marker for a restaurant (fallback place). */
+.square-marker { background: transparent; border: 0; }
+.square {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--color-fallback);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(14, 39, 48, 0.3);
+  box-sizing: border-box;
+}
+.square-marker.is-selected .square {
+  border-width: 3px;
+  box-shadow: 0 0 0 6px rgba(180, 83, 9, 0.25), 0 4px 10px rgba(14, 39, 48, 0.35);
 }
 
 /* Cluster of several points. */
@@ -313,8 +330,8 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .poi-details {
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
 }
 .poi-details dt { color: var(--color-muted); }
 .poi-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -325,6 +342,25 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .poi-popup .poi-actions .button-primary:hover { color: #FFFFFF; }
 .poi-popup .poi-actions .button-secondary,
 .poi-popup .poi-actions .button-secondary:hover { color: var(--color-text); }
+
+/* Clusters of fallback places (gastronomy, shops): same shape, brown ring. */
+.cluster-fallback span { border-color: #E8C3A0; }
+
+/* Legend (bottom left). */
+.map-legend {
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+  font-size: 14px;
+}
+.map-legend-title { margin: 0 0 8px; font-family: var(--font-body); font-size: 15px; font-weight: 600; }
+.map-legend ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.map-legend li { display: flex; align-items: center; gap: 10px; }
+.legend-symbol { width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; }
+.legend-main { border-radius: 50%; background: var(--color-accent); border: 2px solid #A9C9E3; }
+.legend-cluster { border-radius: 50%; background: var(--color-text); border: 2px solid #A9C9E3; }
+.legend-fallback { border-radius: 4px; background: var(--color-fallback); }
 
 /* Leaflet controls in the look of the mockup. */
 .leaflet-touch .leaflet-bar,
@@ -394,6 +430,11 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .map-layout { grid-template-columns: minmax(0, 1fr); }
   .map { order: -1; height: 60vh; }
   .sidebar { overflow: visible; border-right: 0; border-top: 1px solid var(--color-border); padding: 20px 16px; }
+
+  .map-legend { padding: 8px 12px; font-size: 12px; }
+  .map-legend-title { display: none; }
+  .map-legend ul { gap: 4px; }
+  .legend-symbol { width: 14px; height: 14px; }
 
   .stats-layout { padding: 24px 16px 40px; }
   .stats-head h1 { font-size: 26px; }

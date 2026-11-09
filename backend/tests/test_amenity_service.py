@@ -19,6 +19,15 @@ def test_find_amenities_filters_by_type(db, seed_amenities):
     assert results[0]["name"] == "Zurich Restaurant"
 
 
+def test_find_amenities_filters_by_category(db, seed_amenities):
+    main = amenity_service.find_amenities(db, category="main")
+    fallback = amenity_service.find_amenities(db, category="fallback")
+
+    assert {doc["category"] for doc in main} == {"main"}
+    assert len(main) == 3
+    assert [doc["name"] for doc in fallback] == ["Zurich Restaurant"]
+
+
 def test_find_amenities_filters_by_bbox(db, seed_amenities):
     # Bounding box around Zurich only
     zurich_bbox = [8.5, 47.3, 8.6, 47.4]

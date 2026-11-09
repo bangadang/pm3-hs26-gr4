@@ -1,5 +1,4 @@
 // Sidebar of the map page: categories, filters and the "In der Nähe" list.
-// The controls are placeholders for now; the next steps wire them up.
 
 // Points per category ("main", "fallback") from /api/stats?group_by=canton.
 function renderCategoryCounts(cantonStats) {
@@ -12,4 +11,13 @@ function renderCategoryCounts(cantonStats) {
     const category = $(this).data("category");
     $(this).text(formatCount(totals[category] || 0));
   });
+}
+
+// Enables the category checkboxes; onToggle(category, checked) runs on every change.
+function initCategoryToggles(onToggle) {
+  $("#category-list input[type=checkbox]")
+    .prop("disabled", false)
+    .on("change", function () {
+      onToggle(this.value, this.checked);
+    });
 }
