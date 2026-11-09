@@ -20,6 +20,7 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 │   │   ├── routes/
 │   │   │   ├── pages.py         # GET /, GET /health
 │   │   │   ├── amenities.py     # GET /api/amenities, /api/amenities/types
+│   │   │   ├── nearest.py       # GET /api/nearest
 │   │   │   └── stats.py         # GET /api/stats/by-amenity, /api/stats/by-canton
 │   │   └── services/amenity_service.py  # Queries, aggregations, GeoJSON conversion
 │   ├── data_import/
@@ -71,6 +72,7 @@ The frontend is intentionally simple: no framework, no build step, no clustering
 | `amenities` | `GET /api/amenities/types` | | Sorted list of distinct `amenity` values |
 | `stats` | `GET /api/stats/by-amenity` | `canton` | `[{"amenity", "count"}]`, descending |
 | `stats` | `GET /api/stats/by-canton` | `type` | `[{"canton", "count"}]`, descending |
+| `nearest` | `GET /api/nearest` | `lat`, `lon` (required), `radius` in m (1-50000, default 2000) | GeoJSON `FeatureCollection` of up to 10 points, nearest first, `properties.distance_m`; `main` points, or `fallback` points with top-level `"fallback": true` when none is in the radius |
 
 Invalid parameters answer `400` with `{"error": ...}`. `type` and `canton` must match `[A-Za-z0-9_-]{1,64}` (`validation.is_safe_identifier`). Unknown routes and unhandled exceptions also answer with JSON (`404`/`500`), registered in `create_app`.
 
@@ -181,7 +183,7 @@ Example: filter by `category`.
 | Database and loader | Working | 45,035 documents in Atlas; idempotent load |
 | Docker, CI, deployment | Working | Merge to `main` -> CI -> Render deploy |
 | Frontend | Working (simple) | Map by viewport, type dropdown, canton chart; checked in a headless browser; no clustering, no frontend tests |
-| Nearest-point search and fallbacks | Not started | Planned: `/api/nearest` |
+| Nearest-point search and fallbacks | API done | `GET /api/nearest`; frontend list and location button not started |
 
 ---
 

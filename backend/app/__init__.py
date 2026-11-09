@@ -26,12 +26,14 @@ def create_app(config_object=None):
     _register_error_handlers(app)
 
     from app.routes.amenities import amenities_bp
+    from app.routes.nearest import nearest_bp
     from app.routes.pages import pages_bp
     from app.routes.stats import stats_bp
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(amenities_bp, url_prefix="/api/amenities")
     app.register_blueprint(stats_bp, url_prefix="/api/stats")
+    app.register_blueprint(nearest_bp, url_prefix="/api/nearest")
 
     return app
 
