@@ -37,7 +37,7 @@ def test_index_has_the_elements_the_scripts_need(client):
 
     for element_id in ("map", "status", "category-list", "nearby-list"):
         assert f'id="{element_id}"' in html
-    for script in ("js/api.js", "js/map.js", "js/sidebar.js", "js/app.js"):
+    for script in ("js/api.js", "js/popup.js", "js/map.js", "js/sidebar.js", "js/app.js"):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
     assert "leaflet.markercluster" in html

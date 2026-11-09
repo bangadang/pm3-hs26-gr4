@@ -51,34 +51,29 @@ function initMap() {
     maxClusterRadius: 60,
     chunkedLoading: true
   }).addTo(map);
+
+  // Leaflet labels the close button in English.
+  map.on("popupopen", (event) => {
+    const close = event.popup.getElement().querySelector(".leaflet-popup-close-button");
+    if (close) {
+      close.setAttribute("aria-label", "Schliessen");
+      close.setAttribute("title", "Schliessen");
+    }
+  });
   return map;
 }
 
-// Popup content is built with text nodes, never as HTML: OSM names are user data.
-function popupFor(properties) {
-  const box = document.createElement("div");
-  const title = document.createElement("strong");
-  title.textContent = properties.name || properties.amenity;
-  box.appendChild(title);
-  const lines = [properties.amenity, properties.canton].filter(Boolean);
-  if (properties.tags && properties.tags.opening_hours) {
-    lines.push(properties.tags.opening_hours);
-  }
-  lines.forEach((text) => {
-    box.appendChild(document.createElement("br"));
-    box.appendChild(document.createTextNode(text));
-  });
-  return box;
-}
+const POPUP_OPTIONS = { className: "poi-popup", minWidth: 280, maxWidth: 320, autoPanPadding: [24, 24] };
 
 function markerFor(feature) {
   const [lon, lat] = feature.geometry.coordinates;
   const marker = L.marker([lat, lon], {
     icon: DROP_ICON,
-    title: feature.properties.name || "Trinkwasserstelle"
+    title: displayName(feature.properties)
   });
-  // Built on first open, so 15,000 markers do not create 15,000 popups up front.
-  marker.bindPopup(() => popupFor(feature.properties));
+  marker.feature = feature;
+  // Built on each open, so 15,000 markers do not create 15,000 popups up front.
+  marker.bindPopup(() => popupFor(feature.properties, marker.getLatLng()), POPUP_OPTIONS);
   marker.on("popupopen", () => marker.setIcon(DROP_ICON_SELECTED));
   marker.on("popupclose", () => marker.setIcon(DROP_ICON));
   return marker;

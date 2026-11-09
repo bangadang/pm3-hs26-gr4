@@ -280,6 +280,52 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   box-sizing: border-box;
 }
 
+/* Popup with the details of a point. */
+.poi-popup .leaflet-popup-content-wrapper {
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgba(14, 39, 48, 0.22);
+}
+.poi-popup .leaflet-popup-content { margin: 20px; font-size: 14px; line-height: 1.4; }
+.poi-popup a.leaflet-popup-close-button {
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 20px/32px var(--font-body);
+}
+.poi-popup a.leaflet-popup-close-button:hover { background: var(--color-border); color: var(--color-text); }
+
+.poi { display: flex; flex-direction: column; gap: 14px; }
+.poi-popup .poi p { margin: 0; } /* Leaflet gives every popup <p> a 17px margin */
+.poi-head { padding-right: 36px; }
+.poi-title { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.poi-popup .poi .poi-subtitle { margin-top: 2px; font-size: 13px; color: var(--color-muted); }
+.poi-warning {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #FDF1E7;
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+.poi-details {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 12px;
+}
+.poi-details dt { color: var(--color-muted); }
+.poi-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.poi-popup .poi .poi-hint { color: var(--color-muted); }
+.poi-actions { display: flex; gap: 8px; }
+.poi-actions .button { flex: 1; justify-content: center; text-decoration: none; font-size: 15px; }
+.poi-popup .poi-actions .button-primary,
+.poi-popup .poi-actions .button-primary:hover { color: #FFFFFF; }
+.poi-popup .poi-actions .button-secondary,
+.poi-popup .poi-actions .button-secondary:hover { color: var(--color-text); }
+
 /* Leaflet controls in the look of the mockup. */
 .leaflet-touch .leaflet-bar,
 .leaflet-bar {
