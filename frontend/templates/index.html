@@ -71,15 +71,16 @@
       <section class="sidebar-section" aria-labelledby="filter-heading">
         <h2 id="filter-heading" class="section-label">Filter</h2>
         <div id="filter-chips" class="chips">
-          <button type="button" class="chip" aria-pressed="false" disabled>Flasche füllbar</button>
-          <button type="button" class="chip" aria-pressed="false" disabled>Rollstuhlgängig</button>
-          <button type="button" class="chip" aria-pressed="false" disabled>Ganzjährig</button>
-          <button type="button" class="chip" aria-pressed="false" disabled>Kostenlos</button>
+          <button type="button" class="chip" data-filter="bottle" aria-pressed="false" disabled>Flasche füllbar</button>
+          <button type="button" class="chip" data-filter="wheelchair" aria-pressed="false" disabled>Rollstuhlgängig</button>
+          <button type="button" class="chip" data-filter="year_round" aria-pressed="false" disabled>Ganzjährig</button>
+          <button type="button" class="chip" data-filter="free" aria-pressed="false" disabled>Kostenlos</button>
         </div>
         <label for="canton-select" class="field-label">Kanton</label>
-        <select id="canton-select" class="select" disabled>
+        <select id="canton-select" class="select" disabled autocomplete="off">
           <option value="">Alle Kantone</option>
         </select>
+        <button id="reset-filters" type="button" class="link-button reset-filters" hidden>Filter zurücksetzen</button>
       </section>
 
       <section class="sidebar-section nearby-section" aria-labelledby="nearby-heading">
@@ -109,6 +110,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="{{ url_for('static', filename='js/popup.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/filters.js') }}"></script>
   <script src="{{ url_for('static', filename='js/map.js') }}"></script>
   <script src="{{ url_for('static', filename='js/location.js') }}"></script>
   <script src="{{ url_for('static', filename='js/nearby.js') }}"></script>

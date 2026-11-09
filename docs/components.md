@@ -72,7 +72,7 @@ The frontend is intentionally simple: no framework, no build step, no clustering
 | `amenities` | `GET /api/amenities/types` | | Sorted list of distinct `amenity` values |
 | `stats` | `GET /api/stats/by-amenity` | `canton` | `[{"amenity", "count"}]`, descending |
 | `stats` | `GET /api/stats/by-canton` | `type` | `[{"canton", "count"}]`, descending |
-| `nearest` | `GET /api/nearest` | `lat`, `lon` (required), `radius` in m (1-50000, default 2000), `category` (`main`, `fallback` or `all`) | GeoJSON `FeatureCollection` of up to 10 points, nearest first, `properties.distance_m`. Without `category`: `main` points, or `fallback` points with top-level `"fallback": true` when none is in the radius. With `category`: exactly those points (`all` mixes both by distance), no automatic fallback |
+| `nearest` | `GET /api/nearest` | `lat`, `lon` (required), `radius` in m (1-50000, default 2000), `category` (`main`, `fallback` or `all`), `filter` (repeatable: `bottle`, `wheelchair`, `year_round`, `free`) | GeoJSON `FeatureCollection` of up to 10 points, nearest first, `properties.distance_m`. Without `category`: `main` points, or `fallback` points with top-level `"fallback": true` when none is in the radius. With `category`: exactly those points (`all` mixes both by distance), no automatic fallback |
 
 Invalid parameters answer `400` with `{"error": ...}`. `type` and `canton` must match `[A-Za-z0-9_-]{1,64}` (`validation.is_safe_identifier`). Unknown routes and unhandled exceptions also answer with JSON (`404`/`500`), registered in `create_app`.
 

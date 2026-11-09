@@ -18,6 +18,14 @@ def nearest() -> Response | tuple[dict[str, str], int]:
     if category is not None and category not in nearest_service.CATEGORY_CHOICES:
         return {"error": "category must be main, fallback or all"}, 400
 
+    filters = request.args.getlist("filter")
+    unknown = [name for name in filters if name not in nearest_service.FILTERS]
+    if unknown:
+        allowed = ", ".join(nearest_service.FILTERS)
+        return {"error": f"filter must be one of {allowed}"}, 400
+
     return jsonify(
-        nearest_service.find_nearest(current_app.db, lat, lon, radius, category)
+        nearest_service.find_nearest(
+            current_app.db, lat, lon, radius, category, filters
+        )
     )

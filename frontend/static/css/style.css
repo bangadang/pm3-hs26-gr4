@@ -280,6 +280,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   cursor: pointer;
 }
 .link-button:hover { color: var(--color-accent-hover); text-decoration: underline; }
+.reset-filters { align-self: flex-start; }
 
 /* Dashed straight line from the user to the selected nearby point. */
 .nearby-line { stroke: var(--color-accent); }

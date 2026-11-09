@@ -34,6 +34,11 @@ function updateStatus() {
   const parts = [];
   if (state.mainLoading) {
     parts.push(`Lade Trinkwasserstellen… ${formatCount(state.mainLoaded)}`);
+  } else if (state.mainVisible && filtersActive()) {
+    const shown = visiblePointCount("main");
+    parts.push(shown === 0
+      ? "Keine Trinkwasserstelle passt zu den Filtern."
+      : `${formatCount(shown)} von ${formatCount(state.mainLoaded)} Trinkwasserstellen passen zu den Filtern.`);
   } else if (state.mainVisible) {
     parts.push(`${formatCount(state.mainLoaded)} Trinkwasserstellen auf der Karte.`);
   }
@@ -54,6 +59,8 @@ function updateStatus() {
     hint = "Lade Gastronomie & Läden…";
   } else if (state.fallbackVisible && fallbackZoomedOut()) {
     hint = "Für Gastronomie & Läden hineinzoomen";
+  } else if (state.mainVisible && filtersActive() && visiblePointCount("main") === 0) {
+    hint = "Keine Trinkwasserstelle passt zu den Filtern";
   }
   setMapHint(hint);
   $("#map").attr("aria-busy", String(state.mainLoading || state.fallbackLoading));
@@ -118,6 +125,22 @@ function onCategoryToggle(category, visible) {
   setNearbyCategories(selectedCategories());
 }
 
+function zoomToCanton() {
+  const bounds = filteredMainBounds();
+  if (bounds) {
+    map.fitBounds(bounds, { padding: [24, 24] });
+  }
+}
+
+function onFiltersChanged({ cantonChanged }) {
+  applyFilters();
+  updateStatus();
+  setNearbyFilters(activeFilterNames());
+  if (cantonChanged && filters.canton) {
+    zoomToCanton();
+  }
+}
+
 async function loadCategoryCounts() {
   renderCategoryCounts(await getJson("/api/stats?group_by=canton"));
 }
@@ -126,8 +149,15 @@ $(function () {
   initMap();
   setCategoryVisible("main", true);
   initCategoryToggles(onCategoryToggle);
-  initNearby(selectedCategories());
-  initLocateButton((latlng) => loadNearby(latlng), { earlyLocation: window.earlyLocation });
+  initFilters(onFiltersChanged);
+  // Opened with ?canton=XX (e.g. from the statistics page): show that canton,
+  // the user's position must not pull the map away from it.
+  const cantonFromLink = filters.canton !== "";
+  initNearby(selectedCategories(), activeFilterNames());
+  initLocateButton((latlng) => loadNearby(latlng), {
+    earlyLocation: window.earlyLocation,
+    centerOnEarlyLocation: !cantonFromLink
+  });
   map.on("moveend", () => loadFallbackInView().catch(showLoadError));
   map.on("popupopen", () => { state.popupOpen = true; });
   map.on("popupclose", () => {
@@ -137,6 +167,12 @@ $(function () {
       loadFallbackInView().catch(showLoadError);
     }
   });
-  loadMainPoints().catch(showLoadError);
+  loadMainPoints()
+    .then(() => {
+      if (cantonFromLink) {
+        zoomToCanton();
+      }
+    })
+    .catch(showLoadError);
   loadCategoryCounts().catch(showLoadError);
 });

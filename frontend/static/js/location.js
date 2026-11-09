@@ -77,7 +77,8 @@ function centerOnUser(latlng, accuracy) {
 // onLocated(latlng) runs after every new position, e.g. to load nearby points.
 // earlyLocation: the promise started in <head>; it resolves to a position,
 // to { error }, or to null when nothing was asked (blocked before, unsupported).
-function initLocateButton(onLocated, { earlyLocation = null } = {}) {
+// centerOnEarlyLocation: false keeps the map where it is (e.g. a canton link).
+function initLocateButton(onLocated, { earlyLocation = null, centerOnEarlyLocation = true } = {}) {
   // What the running map.locate() request is for:
   // "manual" (button), "refine" (GPS after the early fix; errors stay silent).
   let mode = "manual";
@@ -132,7 +133,7 @@ function initLocateButton(onLocated, { earlyLocation = null } = {}) {
       return;
     }
     const { latitude, longitude, accuracy } = result.coords;
-    useLocation(L.latLng(latitude, longitude), accuracy, true);
+    useLocation(L.latLng(latitude, longitude), accuracy, centerOnEarlyLocation);
     // Sharpen the dot with GPS in the background; the map stays where it is.
     mode = "refine";
     map.locate({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });

@@ -129,10 +129,41 @@ function markerFor(feature) {
   return marker;
 }
 
+// Every loaded marker per category; the cluster layers hold only those that
+// pass the filters (filters.js).
+const allMarkers = { main: [], fallback: [] };
+
 function addPoints(category, features) {
   const markers = features.map(markerFor);
   markers.forEach((marker) => markerIndex.set(featureKey(marker.feature), marker));
-  categoryLayers[category].addLayers(markers);
+  allMarkers[category].push(...markers);
+  categoryLayers[category].addLayers(markers.filter((marker) => matchesFilters(marker.feature)));
+}
+
+// Rebuilds the cluster layers after a filter change.
+function applyFilters() {
+  map.closePopup();
+  Object.entries(categoryLayers).forEach(([category, layer]) => {
+    layer.clearLayers();
+    layer.addLayers(filteredMarkers(category));
+  });
+}
+
+// Counted from allMarkers, not from the cluster layer: the layer adds markers in
+// chunks (chunkedLoading), so right after a filter change it is not complete yet.
+function filteredMarkers(category) {
+  return allMarkers[category].filter((marker) => matchesFilters(marker.feature));
+}
+
+// Number of points of a category that pass the filters.
+function visiblePointCount(category) {
+  return filteredMarkers(category).length;
+}
+
+// Bounds of the drinking-water points that pass the filters, or null.
+function filteredMainBounds() {
+  const markers = filteredMarkers("main");
+  return markers.length ? L.latLngBounds(markers.map((marker) => marker.getLatLng())) : null;
 }
 
 function setCategoryVisible(category, visible) {

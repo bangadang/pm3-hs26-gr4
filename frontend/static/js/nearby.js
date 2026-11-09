@@ -17,6 +17,7 @@ const nearby = {
   lastQuery: null, // L.LatLng of the last request
   requestId: 0,
   categories: ["main"], // checked categories, see setNearbyCategories
+  filters: [], // active attribute filters, see setNearbyFilters
   tempLayer: null, // points not on the map (category hidden or not loaded yet)
   lineLayer: null
 };
@@ -215,13 +216,14 @@ function renderShowFallbackButton() {
 }
 
 function emptyNearbyMessage(category, radius) {
+  const suffix = nearby.filters.length ? ", die zu den Filtern passen" : "";
   if (category === "main") {
-    return `Keine Trinkwasserstelle im Umkreis von ${radius}.`;
+    return `Keine Trinkwasserstelle im Umkreis von ${radius}${suffix}.`;
   }
   if (category === "fallback") {
-    return `Keine Gastronomie & Läden im Umkreis von ${radius}.`;
+    return `Keine Gastronomie & Läden im Umkreis von ${radius}${suffix}.`;
   }
-  return `Im Umkreis von ${radius} gibt es weder Trinkwasserstellen noch Gastronomie & Läden.`;
+  return `Im Umkreis von ${radius} gibt es keine Trinkwasserstellen und keine Gastronomie & Läden${suffix}.`;
 }
 
 // force: reload even if the position has barely moved (e.g. categories changed).
@@ -248,6 +250,7 @@ async function loadNearby(latlng, force = false) {
       radius: NEARBY_RADIUS_M,
       category
     });
+    nearby.filters.forEach((name) => params.append("filter", name));
     const data = await getJson(`/api/nearest?${params}`);
     if (requestId !== nearby.requestId) {
       return; // a newer request has been started meanwhile
@@ -280,8 +283,18 @@ function setNearbyCategories(categories) {
   }
 }
 
-function initNearby(categories) {
+// filters: active attribute filters (filters.js), e.g. ["bottle"]. The canton
+// filter does not apply here: the list is about the user's surroundings.
+function setNearbyFilters(names) {
+  nearby.filters = names;
+  if (userLocation) {
+    loadNearby(userLocation, true);
+  }
+}
+
+function initNearby(categories, filterNames) {
   nearby.categories = categories;
+  nearby.filters = filterNames;
   nearby.tempLayer = L.layerGroup().addTo(map);
   nearby.lineLayer = L.layerGroup().addTo(map);
   // Keep the list in sync when a point is opened or closed on the map directly.
