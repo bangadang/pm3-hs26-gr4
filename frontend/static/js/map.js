@@ -1,5 +1,5 @@
 // Leaflet map: shows the points of the current view as small circle markers.
-const MARKER_COLORS = { main: "#1f78b4", fallback: "#e08a1e" };
+const MARKER_COLORS = { main: "#1665A8", fallback: "#B45309" };
 
 let map;
 let pointLayer;

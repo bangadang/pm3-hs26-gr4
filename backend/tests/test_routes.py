@@ -28,17 +28,38 @@ def test_index_uses_frontend_template_and_static_assets(client):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert b"Drinking water in Switzerland" in response.data
+    assert "Trinkwasser Finder" in response.get_data(as_text=True)
     assert client.get("/static/css/style.css").status_code == 200
 
 
 def test_index_has_the_elements_the_scripts_need(client):
     html = client.get("/").get_data(as_text=True)
 
-    for element_id in ("map", "type-select", "status", "canton-chart"):
+    for element_id in ("map", "status", "category-list", "nearby-list"):
         assert f'id="{element_id}"' in html
-    for script in ("js/map.js", "js/charts.js", "js/app.js"):
+    for script in ("js/api.js", "js/map.js", "js/sidebar.js", "js/app.js"):
+        assert script in html
         assert client.get(f"/static/{script}").status_code == 200
+
+
+def test_statistik_has_the_elements_the_scripts_need(client):
+    response = client.get("/statistik")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    for element_id in ("canton-chart", "status", "kpi-total"):
+        assert f'id="{element_id}"' in html
+    for script in ("js/api.js", "js/charts.js", "js/stats.js"):
+        assert script in html
+        assert client.get(f"/static/{script}").status_code == 200
+
+
+def test_navigation_marks_the_current_page(client):
+    index_html = client.get("/").get_data(as_text=True)
+    stats_html = client.get("/statistik").get_data(as_text=True)
+
+    assert 'href="/" aria-current="page"' in index_html
+    assert 'href="/statistik" aria-current="page"' in stats_html
 
 
 def test_amenities_rejects_non_numeric_bbox(client):
