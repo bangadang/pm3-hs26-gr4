@@ -125,6 +125,7 @@ $(function () {
   initMap();
   setCategoryVisible("main", true);
   initCategoryToggles(onCategoryToggle);
+  initLocateButton(() => $("#nearby-list .empty-hint").remove(), { earlyLocation: window.earlyLocation });
   map.on("moveend", () => loadFallbackInView().catch(showLoadError));
   map.on("popupopen", () => { state.popupOpen = true; });
   map.on("popupclose", () => {

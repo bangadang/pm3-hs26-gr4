@@ -222,6 +222,15 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .category-name { flex: 1; font-weight: 500; }
 .category-count { font-size: 13px; color: var(--color-muted); }
 
+.location-message { margin: 0; font-size: 14px; color: var(--color-muted); }
+.location-message.error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #FDF1E7;
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+
 .nearby-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 
 .map { position: relative; min-height: 0; background: var(--color-map-bg); font-family: var(--font-body); }
@@ -262,6 +271,20 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   border-width: 3px;
   box-shadow: 0 0 0 6px rgba(22, 101, 168, 0.25), 0 4px 10px rgba(14, 39, 48, 0.35);
 }
+
+/* The user's position: blue dot with halo, light accuracy circle. */
+.user-marker { background: transparent; border: 0; }
+.user-dot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #2B7BD1;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 0 0 8px rgba(43, 123, 209, 0.2), 0 1px 4px rgba(14, 39, 48, 0.4);
+  box-sizing: border-box;
+}
+.user-accuracy { stroke: #2B7BD1; stroke-width: 1; stroke-opacity: 0.5; fill: #2B7BD1; fill-opacity: 0.08; }
 
 /* Square marker for a restaurant (fallback place). */
 .square-marker { background: transparent; border: 0; }

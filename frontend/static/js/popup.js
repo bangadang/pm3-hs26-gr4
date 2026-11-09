@@ -60,10 +60,14 @@ function osmUrl(properties) {
   return `https://www.openstreetmap.org/${properties.type}/${properties.osm_id}`;
 }
 
-// Walking route on openstreetmap.org; the start is entered there.
-function routeUrl(latlng) {
-  const to = `${latlng.lat.toFixed(6)},${latlng.lng.toFixed(6)}`;
-  return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=%3B${to}`;
+function coordinates(latlng) {
+  return `${latlng.lat.toFixed(6)},${latlng.lng.toFixed(6)}`;
+}
+
+// Walking route on openstreetmap.org. Without a known start the user enters it there.
+function routeUrl(to, from) {
+  const start = from ? coordinates(from) : "";
+  return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=${start}%3B${coordinates(to)}`;
 }
 
 function element(tag, className, text) {
@@ -90,7 +94,8 @@ function linkButton(text, href, className) {
   return link;
 }
 
-function popupFor(properties, latlng) {
+// routeStart: the user's position if known, else null.
+function popupFor(properties, latlng, routeStart) {
   const tags = properties.tags || {};
   const box = element("div", "poi");
 
@@ -126,7 +131,7 @@ function popupFor(properties, latlng) {
   box.appendChild(details);
 
   const actions = element("div", "poi-actions");
-  actions.appendChild(linkButton("Route", routeUrl(latlng), "button-primary"));
+  actions.appendChild(linkButton("Route", routeUrl(latlng, routeStart), "button-primary"));
   const osmLink = osmUrl(properties);
   if (osmLink) {
     actions.appendChild(linkButton("In OSM öffnen", osmLink, "button-secondary"));

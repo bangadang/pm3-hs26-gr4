@@ -106,8 +106,9 @@ function markerFor(feature) {
   const icons = MARKER_ICONS[feature.properties.category] || MARKER_ICONS.fallback;
   const marker = L.marker([lat, lon], { icon: icons.normal, title: displayName(feature.properties) });
   marker.feature = feature;
-  // Built on each open, so thousands of markers do not create popups up front.
-  marker.bindPopup(() => popupFor(feature.properties, marker.getLatLng()), POPUP_OPTIONS);
+  // Built on each open, so thousands of markers do not create popups up front,
+  // and the route starts at the user's position once it is known (location.js).
+  marker.bindPopup(() => popupFor(feature.properties, marker.getLatLng(), userLocation), POPUP_OPTIONS);
   marker.on("popupopen", () => marker.setIcon(icons.selected));
   marker.on("popupclose", () => marker.setIcon(icons.normal));
   return marker;
