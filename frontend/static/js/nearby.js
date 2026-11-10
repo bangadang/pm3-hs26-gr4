@@ -1,7 +1,8 @@
 // "In der Nähe": the nearest points of the checked categories around the
 // user's position, from /api/nearest (both categories: mixed by distance).
-// A click on an entry opens the point on the map and draws a dashed straight
-// line from the user to it.
+// A click on an entry opens the point on the map. Whenever a point is open
+// (from the list or clicked on the map), a dashed straight line leads from the
+// user to it.
 const NEARBY_RADIUS_M = 2000;
 const NEARBY_SHOWN = 5; // more behind "Weitere anzeigen"
 const NEARBY_MIN_MOVE_M = 25; // smaller position updates (GPS refine) keep the list
@@ -177,7 +178,6 @@ function selectNearby(feature) {
   const [lon, lat] = feature.geometry.coordinates;
   const target = L.latLng(lat, lon);
   highlightNearby(featureKey(feature));
-  drawNearbyLine(target);
   // Show the user and the point together, then open the point.
   const bounds = userLocation ? L.latLngBounds([userLocation, target]) : L.latLngBounds([target, target]);
   map.fitBounds(bounds, { padding: [80, 80], maxZoom: 17, animate: false });
@@ -301,13 +301,19 @@ function initNearby(categories, filterNames) {
   nearby.filters = filterNames;
   nearby.tempLayer = L.layerGroup().addTo(map);
   nearby.lineLayer = L.layerGroup().addTo(map);
-  // Keep the list in sync when a point is opened or closed on the map directly.
-  map.on("pointselect", (event) => highlightNearby(featureKey(event.feature)));
+  // Keep the list and the line in sync, also when a point is opened or closed
+  // on the map directly. Opening another point closes the previous one first,
+  // so the line always belongs to the open point.
+  map.on("pointselect", (event) => {
+    const [lon, lat] = event.feature.geometry.coordinates;
+    highlightNearby(featureKey(event.feature));
+    drawNearbyLine(L.latLng(lat, lon));
+  });
   map.on("pointdeselect", (event) => {
     const key = featureKey(event.feature);
+    nearby.lineLayer.clearLayers();
     if (nearby.activeKey === key) {
       highlightNearby(null);
-      nearby.lineLayer.clearLayers();
     }
     // A point shown only for the list (its category is hidden) goes away with its popup.
     // Removed after the event: removing it while Leaflet still closes the popup
