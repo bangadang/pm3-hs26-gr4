@@ -40,12 +40,14 @@ def test_index_has_the_elements_the_scripts_need(client):
         "locate-button", "location-message",
         "filter-chips", "canton-select", "reset-filters",
         "search-form", "place-search", "search-results",
+        "main", "nearest-sheet", "nearest-sheet-route",
     )
     for element_id in element_ids:
         assert f'id="{element_id}"' in html
     for script in (
         "js/api.js", "js/popup.js", "js/filters.js", "js/map.js",
-        "js/location.js", "js/nearby.js", "js/search.js", "js/sidebar.js", "js/app.js",
+        "js/location.js", "js/nearby.js", "js/search.js", "js/sidebar.js",
+        "js/mobile.js", "js/app.js",
     ):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
@@ -62,6 +64,14 @@ def test_statistik_has_the_elements_the_scripts_need(client):
     for script in ("js/api.js", "js/charts.js", "js/stats.js"):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
+
+
+def test_pages_start_with_a_skip_link_to_the_main_content(client):
+    for path in ("/", "/statistik"):
+        html = client.get(path).get_data(as_text=True)
+
+        assert 'class="skip-link" href="#main"' in html
+        assert '<main id="main"' in html
 
 
 def test_navigation_marks_the_current_page(client):

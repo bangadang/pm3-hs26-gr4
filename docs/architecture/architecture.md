@@ -6,7 +6,7 @@ OSM Drinking Water Finder is a Flask web application that serves OpenStreetMap p
 
 **Stack**
 - **Backend:** Flask 3 (Python 3.12), PyMongo, gunicorn in containers
-- **Frontend:** Jinja2 template + vanilla JavaScript (Leaflet 1.9.4, Chart.js 4.4.4, jQuery 3.7.1 from CDNs)
+- **Frontend:** Jinja2 templates + vanilla JavaScript (Leaflet 1.9.4 with Leaflet.markercluster 1.5.3, Chart.js 4.4.4, jQuery 3.7.1 from CDNs); place search via Nominatim
 - **Database:** MongoDB (2dsphere geospatial index, aggregation pipelines); MongoDB Atlas (M0) in production
 - **Data:** a committed GeoJSON snapshot built from Overpass queries (see [Data pipeline](#data-pipeline-backenddata_import))
 - **Hosting and delivery:** Render (Docker web service), GitHub Actions CI, auto deploy from `main`
@@ -109,13 +109,23 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 
 ### Frontend: `frontend/`
 
-- `templates/index.html`: page with a type dropdown, a status line, the map and a statistics section; loads jQuery, Leaflet, Chart.js, then `map.js`, `charts.js`, `app.js`.
-- `app.js`: fills the dropdown from `/api/amenities/types` (default `drinking_water`); loads the points of the visible area from `/api/amenities?type=&bbox=&limit=5000` on load, on every pan/zoom and when the type changes; loads `/api/stats/by-canton?type=` for the chart; shows a status line (counts, "zoom in" when the limit is reached) and an error message when a request fails.
-- `map.js`: Leaflet map centered on Switzerland (zoom 8) with OSM tiles; circle markers coloured by `category` (blue `main`, orange `fallback`); popups are built from text nodes because OSM names are user data.
-- `charts.js`: Chart.js bar chart of points per canton.
-- `static/css/style.css`: layout and styling.
+Two pages share `templates/base.html` (header with logo, navigation, skip link, `lang="de-CH"`): the map at `/` (`index.html`) and the statistics at `/statistik` (`statistik.html`). Libraries come from CDNs: jQuery 3.7.1, Leaflet 1.9.4 with the plugin Leaflet.markercluster 1.5.3, Chart.js 4.4.4 (statistics only). The scripts are plain files without a build step; each covers one part of the map page:
 
-The frontend is deliberately simple (no framework, no clustering). It was checked in a headless browser against the seeded local stack: dropdown, viewport loading, popups, chart and error-free console.
+- `api.js`: `getJson`, number format, status line (both pages).
+- `index.html` (inline in `<head>`): asks for the position right away (`window.earlyLocation`, fast network fix), while the libraries are still loading.
+- `map.js`: Leaflet map, one cluster layer per category (`main` drop markers, `fallback` brown squares), legend, `markerIndex` by `type/osm_id`, `applyFilters()`.
+- `popup.js`: popup of a point (name, type, OSM reference, known tags only, address, route and OSM links). Built from text nodes, never HTML, because OSM data is user data.
+- `filters.js`: chips (bottle, wheelchair, year-round, free) and canton; the rules mirror `FILTERS` in `nearest_service.py`. The canton is kept in the URL (`/?canton=ZH`).
+- `location.js`: "Mein Standort" and the automatic location on page load; a GPS fix afterwards only refines the dot.
+- `nearby.js`: "In der Nähe" list from `/api/nearest` for the checked categories and filters, straight dashed line to the chosen point.
+- `search.js`: place search with Nominatim (Switzerland, German, at most one request per second, only on Enter).
+- `sidebar.js`: category checkboxes and counts.
+- `mobile.js`: phone layout
+- `app.js`: wires everything together and loads the data.
+- `charts.js`, `stats.js`: statistics page
+- `static/css/style.css`: design tokens from the mockup as CSS variables.
+
+The frontend has no automated browser tests; it was checked in headless Edge (Chrome DevTools Protocol) against the seeded local stack, desktop and 390 px phone width.
 
 ### Data pipeline: `backend/data_import/`
 
@@ -132,8 +142,8 @@ Current snapshot: 45,035 features (15,217 main, 29,818 fallback), all 26 cantons
 ## Data flow
 
 ### Query flow
-1. Browser loads `GET /` and receives `index.html` and the static assets.
-2. `app.js` loads the types, then the points of the visible area and the canton statistics from the API.
+1. Browser loads `GET /` and receives `index.html` and the static assets; the position is requested at the same time.
+2. `app.js` loads all drinking-water points, the category counts (`/api/stats?group_by=canton`) and, once the position is known, the nearby points (`/api/nearest`). Gastronomy and shops are loaded per visible area when switched on.
 3. Routes validate parameters and call `amenity_service`.
 4. The service queries MongoDB (geospatial filter, aggregation) and the route returns JSON or GeoJSON.
 
@@ -168,17 +178,20 @@ Current snapshot: 45,035 features (15,217 main, 29,818 fallback), all 26 cantons
 
 ## Known issues
 
-1. **The map shows at most 5,000 points per view** (API maximum), while there are 15,217 main points. Zoomed out, the status line asks the user to zoom in; clustering or server-side thinning would remove that limit.
-2. **No frontend tests.** The frontend is only covered by a template smoke test (`test_index_has_the_elements_the_scripts_need`) and manual or headless-browser checks.
-3. **`/health` includes the database.** A MongoDB outage makes Render restart the service. This is intended to stop broken deploys, but a plain liveness route could be added.
-4. **`models/amenity.py` is unused.** It documents the schema but nothing imports it.
-5. **Free-tier behaviour.** Render's free instance sleeps when idle (the first request can take about a minute); Atlas M0 has no managed backups and pauses after long inactivity.
+1. **Large first load.** All 15,217 main points are loaded at start (about 3.4 MB, Flask does not compress responses). On Render's free tier this can take a few seconds; response compression or a slimmer point format would help.
+2. **No frontend tests.** The frontend is only covered by template smoke tests (`test_routes.py`) and manual or headless-browser checks.
+3. **Statistics page incomplete.** `/statistik` shows the canton chart and the total; reference values (per inhabitants or area), tag completeness and the town table are placeholders.
+4. **External services in the browser.** The place search depends on Nominatim (fair-use limits) and the map on the OSM tile servers; the location only works over HTTPS or on localhost.
+5. **`/health` includes the database.** A MongoDB outage makes Render restart the service. This is intended to stop broken deploys, but a plain liveness route could be added.
+6. **`models/amenity.py` is unused.** It documents the schema but nothing imports it.
+7. **Free-tier behaviour.** Render's free instance sleeps when idle (the first request can take about a minute); Atlas M0 has no managed backups and pauses after long inactivity.
 
 ---
 
 ## Future extensions
 
-1. `/api/nearest?lat&lon&radius`: nearest main point within a radius, otherwise nearest fallbacks, with straight-line distance and route.
-2. Marker clustering for the map and a fallback layer toggle.
+1. Complete the statistics page (density per inhabitants and area, tag completeness, click on a bar opens `/?canton=XX`).
+2. Compress API responses (or a slimmer point format) to speed up the first load.
 3. Migration scaffolding using `schema_version`, and a backup routine for Atlas.
 4. More amenity types (toilets) through `amenity_types.py` and a snapshot refresh.
+5. Browser tests in CI (e.g. Playwright) for the map page.

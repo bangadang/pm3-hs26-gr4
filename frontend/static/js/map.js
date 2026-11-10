@@ -78,6 +78,11 @@ function initMap() {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
+  // Leaflet only notices window resizes; the container also changes size when
+  // the phone's bottom sheet grows or the view switches between map and list.
+  // (Next frame: resizing inside the callback can trigger "ResizeObserver loop" errors.)
+  new ResizeObserver(() => requestAnimationFrame(() => map.invalidateSize()))
+    .observe(document.getElementById("map"));
   L.control.zoom({ position: "topright", zoomInTitle: "Hineinzoomen", zoomOutTitle: "Herauszoomen" }).addTo(map);
   L.control.scale({ position: "bottomright", imperial: false }).addTo(map);
   new LegendControl().addTo(map);

@@ -18,7 +18,7 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 │   │   ├── uv.lock
 │   │   ├── models/amenity.py    # Schema reference (build_amenity_doc, is_valid); not used by the loader
 │   │   ├── routes/
-│   │   │   ├── pages.py         # GET /, GET /health
+│   │   │   ├── pages.py         # GET /, GET /statistik, GET /health
 │   │   │   ├── amenities.py     # GET /api/amenities, /api/amenities/types
 │   │   │   ├── nearest.py       # GET /api/nearest
 │   │   │   └── stats.py         # GET /api/stats/by-amenity, /api/stats/by-canton
@@ -33,8 +33,8 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 │   └── README.md
 ├── docs/                        # This documentation
 ├── frontend/
-│   ├── templates/index.html     # Jinja2 page (Leaflet, Chart.js, jQuery from CDNs)
-│   └── static/{css/style.css, js/app.js, js/map.js, js/charts.js}
+│   ├── templates/               # base.html, index.html (map), statistik.html (Jinja2; libraries from CDNs)
+│   └── static/                  # css/style.css, js/*.js (one file per part of the page, no build step)
 ├── docker-compose.yml           # mongo, web, seed (profile `seed`)
 ├── docker-compose.override.yml  # Dev overrides: hot reload, debug, open port
 ├── render.yaml                  # Render Blueprint (production definition)
@@ -50,13 +50,23 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 
 | File | Purpose |
 |------|---------|
-| `index.html` | Page structure (`#map` section, `#city-chart` canvas), loads libraries and the three scripts |
-| `app.js` | Fills the type dropdown from `/api/amenities/types` (default `drinking_water`), loads the points of the visible map area (`/api/amenities?type=...&bbox=...&limit=5000`, again after every pan or zoom) and the chart (`/api/stats/by-canton?type=...`); shows a status line and error messages |
-| `map.js` | `initMap()`, `renderPoints(featureCollection)`: Leaflet map centered on Switzerland, OSM tiles, one circle marker per feature (blue = `main`, orange = `fallback`), popup with name, type, canton and opening hours (built from text nodes, not HTML) |
-| `charts.js` | `renderCantonChart(items, label)`: Chart.js bar chart of the points per canton, recreated when the type changes |
-| `style.css` | Layout and styling |
+| `base.html` | Shared layout: header (logo, navigation Karte/Statistik), skip link, fonts, jQuery and `api.js` |
+| `index.html` | Map page: search and location in the header, sidebar (categories, filters, nearby list), map, phone sheet and tab bar; requests the position in `<head>` (`window.earlyLocation`) |
+| `statistik.html` | Statistics page: KPI cards, canton chart, placeholders for the sections not built yet |
+| `api.js` | `getJson`, `formatCount`, status line and load errors |
+| `app.js` | Wires the map page: loads all drinking-water points (paged, 5,000 per request), gastronomy & shops per visible area from zoom 12, category counts; status line and map hints |
+| `map.js` | Leaflet map, one marker-cluster layer per category, drop and square markers, legend, `markerIndex`, `applyFilters()`, reduced motion |
+| `popup.js` | Popup content (known tags only, address, route and OSM links), built from text nodes |
+| `filters.js` | Filter chips and canton select; same rules as `FILTERS` in `nearest_service.py`; canton in the URL |
+| `location.js` | Automatic location on load and "Mein Standort"; blue dot and accuracy circle; `userLocation` |
+| `nearby.js` | "In der Nähe" list from `/api/nearest` (checked categories and filters), dashed line to the chosen point |
+| `search.js` | Place search with Nominatim (Switzerland, German, one request per second, on Enter) |
+| `sidebar.js` | Category checkboxes and counts |
+| `mobile.js` | Phone layout: map/list tabs, sheet with the nearest point, walking time |
+| `charts.js`, `stats.js` | Statistics page: Chart.js bar chart per canton and the total |
+| `style.css` | Design tokens from the mockup layout |
 
-The frontend is intentionally simple: no framework, no build step, no clustering. When an area holds more than 5,000 points (the API maximum) the status line says so and asks the user to zoom in.
+No framework and no build step. Popups and lists are built with `textContent`, never from HTML strings, because names and tags are OSM user data.
 
 ---
 
@@ -66,7 +76,8 @@ The frontend is intentionally simple: no framework, no build step, no clustering
 
 | Blueprint | Route | Parameters | Purpose |
 |-----------|-------|-----------|---------|
-| `pages` | `GET /` | | Render `index.html` |
+| `pages` | `GET /` | `canton` (optional, filters the map) | Render `index.html` (map) |
+| `pages` | `GET /statistik` | | Render `statistik.html` |
 | `pages` | `GET /health` | | `{"status": "ok"}`, or 503 `{"status": "degraded"}` when MongoDB does not answer a ping |
 | `amenities` | `GET /api/amenities` | `bbox=minLon,minLat,maxLon,maxLat`, `type`, `category` (`main` or `fallback`), `limit` (1-5000, default 2000), `skip` (>= 0) | GeoJSON `FeatureCollection` |
 | `amenities` | `GET /api/amenities/types` | | Sorted list of distinct `amenity` values |

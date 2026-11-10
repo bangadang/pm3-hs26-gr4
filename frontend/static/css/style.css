@@ -561,19 +561,99 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 
 .two-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; }
 
-/* ---------- Small screens: map on top, sidebar below ---------- */
+/* ---------- Skip link: first stop for keyboard and screen-reader users ---------- */
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  z-index: 3000;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-text);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.skip-link:focus { top: 8px; color: #FFFFFF; }
+main:focus { outline: none; } /* focused only as the skip-link target */
+
+/* ---------- Phone only: bottom sheet and tab bar (mockup "Mobil") ---------- */
+.nearest-sheet,
+.mobile-tabs { display: none; }
+
+/* ---------- Small screens: one view at a time, map or list ---------- */
 @media (max-width: 800px) {
   .app-header { padding: 8px 16px; gap: 8px 16px; }
   .header-tools { margin-left: 0; width: 100%; }
   .search { flex: 1; width: auto; }
+  .page-map .main-nav { display: none; } /* the tab bar at the bottom replaces it */
 
-  .page-map { height: auto; }
-  .map-layout { grid-template-columns: minmax(0, 1fr); }
-  .map { order: -1; height: 60vh; }
-  .sidebar { overflow: visible; border-right: 0; border-top: 1px solid var(--color-border); padding: 20px 16px; }
+  .map-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .sidebar { border-right: 0; padding: 20px 16px; }
+  body[data-view="map"] .sidebar { display: none; }
+  body[data-view="list"] .map,
+  body[data-view="list"] .nearest-sheet { display: none; }
 
-  /* On the phone the nearby list matters most: right below the map. */
+  /* In the list the nearby points matter most: first. */
   .nearby-section { order: -1; }
+
+  .nearest-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: -16px; /* rounded top overlaps the map a little */
+    position: relative;
+    z-index: 1100; /* above the Leaflet panes and controls */
+    padding: 8px 16px 14px;
+    border-radius: 22px 22px 0 0;
+    background: var(--color-surface);
+    box-shadow: 0 -6px 20px rgba(14, 39, 48, 0.16);
+  }
+  .map .leaflet-bottom { bottom: 16px; } /* keep legend and scale clear of the sheet */
+  .sheet-handle { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--color-border-strong); }
+  .nearest-sheet-message { margin: 0; font-size: 14px; color: var(--color-muted); }
+  .nearest-sheet-point { display: flex; flex-direction: column; gap: 4px; }
+  .nearest-sheet-point[hidden] { display: none; }
+  .nearest-sheet-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .nearest-sheet-meta { margin: 0 0 6px; font-size: 14px; color: var(--color-muted); }
+  .nearest-sheet-actions { display: flex; gap: 10px; }
+  .nearest-sheet-actions .button { min-height: 48px; justify-content: center; text-decoration: none; }
+  .nearest-sheet-actions .button-primary { flex: 1; color: #FFFFFF; }
+  .nearest-sheet-actions .button-secondary { color: var(--color-text); }
+  .nearest-sheet-actions .button[hidden] { display: none; }
+
+  .mobile-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-tab {
+    min-height: 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 0;
+    background: none;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .mobile-tab[aria-pressed="true"] { color: var(--color-accent-hover); font-weight: 600; }
+  .mobile-tab:hover { color: var(--color-accent-hover); }
 
   .map-legend { padding: 8px 12px; font-size: 12px; }
   .map-legend-title { display: none; }

@@ -147,6 +147,7 @@ async function loadCategoryCounts() {
 
 $(function () {
   initMap();
+  initMobile();
   setCategoryVisible("main", true);
   initCategoryToggles(onCategoryToggle);
   initFilters(onFiltersChanged);

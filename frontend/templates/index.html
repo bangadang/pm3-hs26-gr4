@@ -55,8 +55,8 @@
 {% endblock %}
 
 {% block content %}
-  <main class="map-layout">
-    <aside class="sidebar" aria-label="Kategorien, Filter und Punkte in der Nähe">
+  <main id="main" class="map-layout" tabindex="-1">
+    <aside id="sidebar" class="sidebar" aria-label="Kategorien, Filter und Punkte in der Nähe">
       <section class="sidebar-section" aria-labelledby="categories-heading">
         <h2 id="categories-heading" class="section-label">Kategorien</h2>
         <div id="category-list" class="category-list">
@@ -108,7 +108,38 @@
     </aside>
 
     <section id="map" class="map" aria-label="Karte der Trinkwasserstellen"></section>
+
+    <!-- Phone only: the nearest point below the map (mockup "Mobil"). -->
+    <section id="nearest-sheet" class="nearest-sheet" aria-labelledby="nearest-sheet-label">
+      <span class="sheet-handle" aria-hidden="true"></span>
+      <h2 id="nearest-sheet-label" class="section-label">Nächste Trinkwasserstelle</h2>
+      <p id="nearest-sheet-message" class="nearest-sheet-message">Bestimme deinen Standort, um Trinkwasserstellen in der Nähe zu sehen.</p>
+      <div id="nearest-sheet-point" class="nearest-sheet-point" hidden>
+        <button id="nearest-sheet-name" type="button" class="nearest-sheet-name"></button>
+        <p id="nearest-sheet-meta" class="nearest-sheet-meta"></p>
+        <div class="nearest-sheet-actions">
+          <a id="nearest-sheet-route" class="button button-primary" href="#" target="_blank" rel="noopener noreferrer">Route starten</a>
+          <button id="nearest-sheet-next" type="button" class="button button-secondary">Nächste</button>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Phone only: switches between map and list (mockup "Mobil"). -->
+  <nav class="mobile-tabs" aria-label="Ansicht">
+    <button type="button" class="mobile-tab" data-view="map" aria-pressed="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
+      Karte
+    </button>
+    <button type="button" class="mobile-tab" data-view="list" aria-pressed="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>
+      Liste
+    </button>
+    <a class="mobile-tab" href="{{ url_for('pages.statistik') }}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      Statistik
+    </a>
+  </nav>
 {% endblock %}
 
 {% block scripts %}
@@ -121,5 +152,6 @@
   <script src="{{ url_for('static', filename='js/nearby.js') }}"></script>
   <script src="{{ url_for('static', filename='js/search.js') }}"></script>
   <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/mobile.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 {% endblock %}

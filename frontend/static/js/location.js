@@ -38,6 +38,7 @@ function setLocateBusy(busy) {
 
 function setLocationMessage(text, isError) {
   $("#location-message").text(text).toggleClass("error", Boolean(isError)).prop("hidden", !text);
+  map.fire("nearbychange");
 }
 
 function formatDistance(meters) {

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
   <header class="app-header">
     <a class="brand" href="{{ url_for('pages.index') }}">
       <span class="brand-icon" aria-hidden="true">

@@ -85,8 +85,10 @@ function nearbyItem(feature) {
   return item;
 }
 
+// "nearbychange" tells other views (the phone's bottom sheet) to refresh.
 function setNearbyNotice(text, isError) {
   $("#nearby-notice").text(text || "").toggleClass("error", Boolean(isError)).prop("hidden", !text);
+  map.fire("nearbychange");
 }
 
 function renderNearby() {
@@ -105,6 +107,7 @@ function renderNearby() {
     item.appendChild(more);
     list.appendChild(item);
   }
+  map.fire("nearbychange");
 }
 
 function highlightNearby(key) {
@@ -170,6 +173,7 @@ function openNearbyMarker(marker) {
 }
 
 function selectNearby(feature) {
+  map.fire("showmap"); // the phone's list view switches to the map first
   const [lon, lat] = feature.geometry.coordinates;
   const target = L.latLng(lat, lon);
   highlightNearby(featureKey(feature));
