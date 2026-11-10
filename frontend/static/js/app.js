@@ -150,6 +150,7 @@ $(function () {
   setCategoryVisible("main", true);
   initCategoryToggles(onCategoryToggle);
   initFilters(onFiltersChanged);
+  initSearch();
   // Opened with ?canton=XX (e.g. from the statistics page): show that canton,
   // the user's position must not pull the map away from it.
   const cantonFromLink = filters.canton !== "";

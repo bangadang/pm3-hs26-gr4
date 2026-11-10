@@ -100,8 +100,23 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .main-nav a[aria-current="page"] { background: var(--color-accent-soft); color: var(--color-accent-hover); font-weight: 600; }
 
 .header-tools { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.search { position: relative; width: 360px; max-width: 100%; }
-.search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--color-muted); }
+.search { position: relative; width: 360px; max-width: 100%; margin: 0; }
+.search-button {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.search-button:hover:not(:disabled) { color: var(--color-accent); }
 .search input {
   width: 100%;
   height: 44px;
@@ -109,6 +124,55 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+}
+
+/* Results and messages hang below the field, over the map (Leaflet panes go up to 1000). */
+.search-results,
+.search-message {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 2000;
+  margin: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+}
+.search-results { list-style: none; padding: 6px; }
+.search-message { padding: 10px 14px; font-size: 14px; color: var(--color-muted); }
+.search-message.error { color: var(--color-warning-text); font-weight: 600; }
+.search-result {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.search-result:hover,
+.search-result:focus-visible { background: var(--color-accent-soft); }
+.search-result-title { font-weight: 600; }
+.search-result-rest { font-size: 13px; color: var(--color-muted); }
+
+/* Pin of the place found by the search. */
+.search-marker { background: transparent; border: 0; }
+.search-pin {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--color-text);
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(14, 39, 48, 0.4);
+  box-sizing: border-box;
 }
 
 /* ---------- Buttons and form controls ---------- */
