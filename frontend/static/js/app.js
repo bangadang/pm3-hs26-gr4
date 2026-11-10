@@ -156,7 +156,7 @@ $(function () {
   // the user's position must not pull the map away from it.
   const cantonFromLink = filters.canton !== "";
   initNearby(selectedCategories(), activeFilterNames());
-  initLocateButton((latlng) => loadNearby(latlng), {
+  initLocateButton((latlng, force) => loadNearby(latlng, force), {
     earlyLocation: window.earlyLocation,
     centerOnEarlyLocation: !cantonFromLink
   });

@@ -37,10 +37,10 @@ def test_index_has_the_elements_the_scripts_need(client):
 
     element_ids = (
         "map", "status", "category-list", "nearby-list", "nearby-notice",
-        "locate-button", "location-message",
+        "locate-button", "location-message", "pick-location",
         "filter-chips", "canton-select", "reset-filters",
         "search-form", "place-search", "search-results",
-        "main", "nearest-sheet", "nearest-sheet-route",
+        "main", "nearest-sheet", "nearest-sheet-route", "nearest-sheet-pick",
     )
     for element_id in element_ids:
         assert f'id="{element_id}"' in html

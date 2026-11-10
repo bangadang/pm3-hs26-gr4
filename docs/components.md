@@ -58,7 +58,7 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 | `map.js` | Leaflet map, one marker-cluster layer per category, drop and square markers, legend, `markerIndex`, `applyFilters()`, reduced motion |
 | `popup.js` | Popup content (known tags only, address, route and OSM links), built from text nodes |
 | `filters.js` | Filter chips and canton select; same rules as `FILTERS` in `nearest_service.py`; canton in the URL |
-| `location.js` | Automatic location on load and "Mein Standort"; blue dot and accuracy circle; `userLocation` |
+| `location.js` | Automatic location on load and "Mein Standort", or a position picked on the map; blue dot and accuracy circle; `userLocation` |
 | `nearby.js` | "In der Nähe" list from `/api/nearest` (checked categories and filters), dashed line to the chosen point |
 | `search.js` | Place search with Nominatim (Switzerland, German, one request per second, on Enter) |
 | `sidebar.js` | Category checkboxes and counts |

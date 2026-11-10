@@ -38,6 +38,7 @@ function renderNearestSheet() {
       "Bestimme deinen Standort, um Trinkwasserstellen in der Nähe zu sehen.";
     $("#nearest-sheet-label").text("In der Nähe");
     $("#nearest-sheet-message").text(message).prop("hidden", false);
+    $("#nearest-sheet-pick").prop("hidden", false);
     point.prop("hidden", true);
     return;
   }
@@ -48,6 +49,7 @@ function renderNearestSheet() {
   const label = properties.category === "main" ? "Nächste Trinkwasserstelle" : "In der Nähe";
   $("#nearest-sheet-label").text(`${label} · ${sheet.index + 1} von ${features.length}`);
   $("#nearest-sheet-message").prop("hidden", true);
+  $("#nearest-sheet-pick").prop("hidden", true);
   $("#nearest-sheet-name").text(displayName(properties));
   $("#nearest-sheet-meta").text(
     `${formatDistance(properties.distance_m)}, ${walkingTime(properties.distance_m)} · ${nearbyInfo(properties)}`

@@ -345,6 +345,8 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 }
 .link-button:hover { color: var(--color-accent-hover); text-decoration: underline; }
 .reset-filters { align-self: flex-start; }
+.pick-location { align-self: flex-start; }
+.pick-location[hidden] { display: none; }
 
 /* Dashed straight line from the user to the selected nearby point. */
 .nearby-line { stroke: var(--color-accent); }
@@ -353,8 +355,10 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 
 .map { position: relative; min-height: 0; background: var(--color-map-bg); font-family: var(--font-body); }
 
-/* Short hint on top of the map, e.g. while points arrive (set by setMapHint). */
-.map[data-hint]::after {
+/* Short hint on top of the map, e.g. while points arrive (set by setMapHint),
+   or while the user picks a location (location.js); the latter wins. */
+.map[data-hint]::after,
+.map[data-pick-hint]::after {
   content: attr(data-hint);
   position: absolute;
   top: 16px;
@@ -369,6 +373,8 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   font-weight: 600;
   pointer-events: none;
 }
+.map[data-pick-hint]::after { content: attr(data-pick-hint); }
+.map[data-pick-hint].leaflet-grab { cursor: crosshair; }
 
 /* Drop marker for a drinking-water point. */
 .drop-marker { background: transparent; border: 0; }
