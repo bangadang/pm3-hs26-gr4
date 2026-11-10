@@ -113,7 +113,7 @@ Two pages share `templates/base.html` (header with logo, navigation, skip link, 
 
 - `api.js`: `getJson`, number format, status line (both pages).
 - `index.html` (inline in `<head>`): asks for the position right away (`window.earlyLocation`, fast network fix), while the libraries are still loading.
-- `map.js`: Leaflet map, one cluster layer per category (`main` drop markers, `fallback` brown squares), legend, `markerIndex` by `type/osm_id`, `applyFilters()`.
+- `map.js`: Leaflet map, one cluster layer per category (`main` drop markers, `fallback` brown squares with a symbol per type), foldable legend (folded on the phone), `markerIndex` by `type/osm_id`, `applyFilters()`.
 - `popup.js`: popup of a point (name, type, OSM reference, known tags only, address, route and OSM links). Built from text nodes, never HTML, because OSM data is user data.
 - `filters.js`: chips (bottle, wheelchair, year-round, free) and canton; the rules mirror `FILTERS` in `nearest_service.py`. The canton is kept in the URL (`/?canton=ZH`).
 - `location.js`: "Mein Standort" and the automatic location on page load; a GPS fix afterwards only refines the dot. Alternatively the user picks the position with one click on the map.

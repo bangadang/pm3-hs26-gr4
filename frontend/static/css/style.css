@@ -328,7 +328,8 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   background: var(--color-accent);
   color: #FFFFFF;
 }
-.nearby-icon-fallback { width: 28px; height: 28px; margin: 0 6px; border-radius: 6px; background: var(--color-fallback); }
+.nearby-icon-fallback { width: 32px; height: 32px; margin: 0 4px; border-radius: 7px; background: var(--color-fallback); }
+.nearby-icon-fallback svg { width: 20px; height: 20px; }
 .nearby-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .nearby-name { font-weight: 600; overflow-wrap: anywhere; }
 .nearby-info { font-size: 14px; color: var(--color-muted); }
@@ -410,18 +411,22 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 }
 .user-accuracy { stroke: #2B7BD1; stroke-width: 1; stroke-opacity: 0.5; fill: #2B7BD1; fill-opacity: 0.08; }
 
-/* Square marker for a restaurant (fallback place). */
+/* Square marker for a fallback place (gastronomy, shop) with the symbol of its type. */
 .square-marker { background: transparent; border: 0; }
 .square {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 100%;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--color-fallback);
   border: 2px solid #FFFFFF;
   box-shadow: 0 2px 6px rgba(14, 39, 48, 0.3);
   box-sizing: border-box;
+  color: #FFFFFF;
 }
+.square svg { width: 70%; height: 70%; }
 .square-marker.is-selected .square {
   border-width: 3px;
   box-shadow: 0 0 0 6px rgba(180, 83, 9, 0.25), 0 4px 10px rgba(14, 39, 48, 0.35);
@@ -493,7 +498,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 /* Clusters of fallback places (gastronomy, shops): same shape, brown ring. */
 .cluster-fallback span { border-color: #E8C3A0; }
 
-/* Legend (bottom left). */
+/* Legend (bottom left), folds open and closed (<details>). */
 .map-legend {
   padding: 14px 18px;
   border-radius: var(--radius-lg);
@@ -501,13 +506,31 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   box-shadow: var(--shadow-float);
   font-size: 14px;
 }
-.map-legend-title { margin: 0 0 8px; font-family: var(--font-body); font-size: 15px; font-weight: 600; }
+.map-legend-title {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.map-legend[open] .map-legend-title { margin-bottom: 8px; }
 .map-legend ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .map-legend li { display: flex; align-items: center; gap: 10px; }
+.map-legend-group { margin: 10px 0 6px; font-weight: 600; }
+.map-legend .map-legend-types { display: grid; grid-template-columns: repeat(2, auto); column-gap: 16px; }
 .legend-symbol { width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; }
 .legend-main { border-radius: 50%; background: var(--color-accent); border: 2px solid #A9C9E3; }
 .legend-cluster { border-radius: 50%; background: var(--color-text); border: 2px solid #A9C9E3; }
-.legend-fallback { border-radius: 4px; background: var(--color-fallback); }
+.legend-square {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: var(--color-fallback);
+  color: #FFFFFF;
+}
+.legend-square svg { width: 14px; height: 14px; }
 
 /* Leaflet controls in the look of the mockup. */
 .leaflet-touch .leaflet-bar,
@@ -662,9 +685,11 @@ main:focus { outline: none; } /* focused only as the skip-link target */
   .mobile-tab:hover { color: var(--color-accent-hover); }
 
   .map-legend { padding: 8px 12px; font-size: 12px; }
-  .map-legend-title { display: none; }
+  .map-legend-title { font-size: 13px; }
   .map-legend ul { gap: 4px; }
   .legend-symbol { width: 14px; height: 14px; }
+  .legend-square { width: 16px; height: 16px; }
+  .legend-square svg { width: 11px; height: 11px; }
 
   .stats-layout { padding: 24px 16px 40px; }
   .stats-head h1 { font-size: 26px; }

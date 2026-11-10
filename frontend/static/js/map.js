@@ -16,17 +16,52 @@ function markerIcon(className, html, size) {
   });
 }
 
-// One shared icon per category and state; thousands of markers reuse them.
+// White line symbols (24x24) inside the brown square of a fallback place, one per type.
+const FALLBACK_GLYPHS = {
+  restaurant: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 1.5-3 4.5-3 8h3"/>',
+  cafe: '<path d="M4 9h12v4a6 6 0 0 1-6 6h0a6 6 0 0 1-6-6zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M12 3.5v2.5"/>',
+  bar: '<path d="M4.5 4h15L12 12.5zM12 12.5V20M8 20h8"/>',
+  pub: '<path d="M6 8h9v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM15 10.5h2a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2h-2M6 8a3 3 0 0 1 4.5-3.5A3 3 0 0 1 15 8"/>',
+  supermarket: '<path d="M3 4h2.5l2.2 10.5h9.8L19.5 7.5H6.4"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="16" cy="19" r="1.4"/>'
+};
+
+// Fallback types in legend order, with the labels from popup.js.
+const FALLBACK_TYPES = ["restaurant", "cafe", "bar", "pub", "supermarket"];
+
+// Symbol of a fallback type, or "" for an unknown type (plain square).
+function fallbackGlyph(amenity) {
+  const paths = FALLBACK_GLYPHS[amenity];
+  return paths
+    ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+    : "";
+}
+
+function squareIcons(amenity) {
+  const html = `<span class="square">${fallbackGlyph(amenity)}</span>`;
+  return {
+    normal: markerIcon("square-marker", html, 26),
+    selected: markerIcon("square-marker is-selected", html, 36)
+  };
+}
+
+// One shared icon per type and state; thousands of markers reuse them.
+// Drinking water (drinking_water, water_point) is a drop; every fallback type
+// is a brown square with its own symbol.
 const MARKER_ICONS = {
   main: {
     normal: markerIcon("drop-marker", `<span class="drop">${DROP_SVG}</span>`, 30),
     selected: markerIcon("drop-marker is-selected", `<span class="drop">${DROP_SVG}</span>`, 44)
   },
-  fallback: {
-    normal: markerIcon("square-marker", '<span class="square"></span>', 20),
-    selected: markerIcon("square-marker is-selected", '<span class="square"></span>', 30)
-  }
+  fallback: Object.fromEntries(FALLBACK_TYPES.map((amenity) => [amenity, squareIcons(amenity)])),
+  unknown: squareIcons(null)
 };
+
+function iconsFor(properties) {
+  if (properties.category === "main") {
+    return MARKER_ICONS.main;
+  }
+  return MARKER_ICONS.fallback[properties.amenity] || MARKER_ICONS.unknown;
+}
 
 const POPUP_OPTIONS = { className: "poi-popup", minWidth: 280, maxWidth: 320, autoPanPadding: [24, 24] };
 
@@ -55,18 +90,25 @@ function createClusterLayer(category) {
 }
 
 // Static content only, so an HTML string is fine here.
+// A <details> element: open on wide screens, folded on the phone, where the map is small.
 const LegendControl = L.Control.extend({
   options: { position: "bottomleft" },
   onAdd() {
-    const box = L.DomUtil.create("div", "map-legend");
+    const box = L.DomUtil.create("details", "map-legend");
+    box.open = !window.matchMedia("(max-width: 800px)").matches;
+    const types = FALLBACK_TYPES.map((amenity) =>
+      `<li><span class="legend-symbol legend-square" aria-hidden="true">${fallbackGlyph(amenity)}</span>${typeLabel(amenity)}</li>`
+    ).join("");
     box.innerHTML =
-      '<h2 class="map-legend-title">Legende</h2>' +
+      '<summary class="map-legend-title">Legende</summary>' +
       '<ul>' +
       '<li><span class="legend-symbol legend-main" aria-hidden="true"></span>Trinkwasserstelle</li>' +
       '<li><span class="legend-symbol legend-cluster" aria-hidden="true"></span>Gruppe (Cluster)</li>' +
-      '<li><span class="legend-symbol legend-fallback" aria-hidden="true"></span>Gastronomie &amp; Läden</li>' +
-      '</ul>';
+      '</ul>' +
+      '<p class="map-legend-group">Gastronomie &amp; Läden</p>' +
+      `<ul class="map-legend-types">${types}</ul>`;
     L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
     return box;
   }
 });
@@ -116,7 +158,7 @@ const markerIndex = new Map();
 
 function markerFor(feature) {
   const [lon, lat] = feature.geometry.coordinates;
-  const icons = MARKER_ICONS[feature.properties.category] || MARKER_ICONS.fallback;
+  const icons = iconsFor(feature.properties);
   const marker = L.marker([lat, lon], { icon: icons.normal, title: displayName(feature.properties) });
   marker.feature = feature;
   // Built on each open, so thousands of markers do not create popups up front,

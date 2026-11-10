@@ -69,9 +69,7 @@ function nearbyItem(feature) {
 
   const icon = element("span", `nearby-icon nearby-icon-${properties.category}`);
   icon.setAttribute("aria-hidden", "true");
-  if (properties.category === "main") {
-    icon.innerHTML = NEARBY_DROP_SVG; // static markup, no user data
-  }
+  icon.innerHTML = properties.category === "main" ? NEARBY_DROP_SVG : fallbackGlyph(properties.amenity);
   button.appendChild(icon);
 
   const text = element("span", "nearby-text");
