@@ -1,11 +1,8 @@
-// Phone layout (mockup "Mobil", CSS below 800px): a tab bar switches between the
-// map and the list (sidebar), and a sheet below the map shows the nearest point.
-// On wider screens both elements are hidden by CSS and this code has no effect.
-const WALKING_M_PER_MIN = 80; // about 4.8 km/h
+const WALKING_M_PER_MIN = 80;
 
 const sheet = {
-  index: 0, // which of the nearby points the sheet shows
-  features: null // the nearby list the index belongs to
+  index: 0,
+  features: null
 };
 
 function setMobileView(view) {
@@ -13,17 +10,12 @@ function setMobileView(view) {
   $(".mobile-tab[data-view]").each(function () {
     this.setAttribute("aria-pressed", String(this.dataset.view === view));
   });
-  if (view === "map") {
-    map.invalidateSize(); // the map had no size while hidden
-  }
 }
 
 function walkingTime(meters) {
   return `ca. ${Math.max(1, Math.round(meters / WALKING_M_PER_MIN))} Min. zu Fuss`;
 }
 
-// The sheet shows the current nearby point, or the latest message (locating,
-// nothing found, error) when there is none.
 function renderNearestSheet() {
   const features = nearby.features;
   if (features !== sheet.features) {
@@ -64,7 +56,6 @@ function initMobile() {
   $(".mobile-tab[data-view]").on("click", function () {
     setMobileView(this.dataset.view);
   });
-  // Picking a point in the list shows it on the map.
   map.on("showmap", () => {
     if (document.body.dataset.view !== "map") {
       setMobileView("map");

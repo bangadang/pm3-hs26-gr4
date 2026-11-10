@@ -1,25 +1,16 @@
-// "In der Nähe": the nearest points of the checked categories around the
-// user's position, from /api/nearest (both categories: mixed by distance).
-// A click on an entry opens the point on the map. Whenever a point is open
-// (from the list or clicked on the map), a dashed straight line leads from the
-// user to it.
 const NEARBY_RADIUS_M = 2000;
-const NEARBY_SHOWN = 5; // more behind "Weitere anzeigen"
-const NEARBY_MIN_MOVE_M = 25; // smaller position updates (GPS refine) keep the list
-
-const NEARBY_DROP_SVG =
-  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="M12 3c-3 4-6 7.5-6 11a6 6 0 0 0 12 0c0-3.5-3-7-6-11z"/></svg>';
+const NEARBY_SHOWN = 5;
+const NEARBY_MIN_MOVE_M = 25; // a GPS refine below this keeps the list
 
 const nearby = {
   features: [],
   showAll: false,
   activeKey: null,
-  lastQuery: null, // L.LatLng of the last request
+  lastQuery: null,
   requestId: 0,
-  categories: ["main"], // checked categories, see setNearbyCategories
-  filters: [], // active attribute filters, see setNearbyFilters
-  tempLayer: null, // points not on the map (category hidden or not loaded yet)
+  categories: ["main"],
+  filters: [],
+  tempLayer: null, // list points whose category is hidden or not loaded yet
   lineLayer: null
 };
 
@@ -27,7 +18,6 @@ function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// Short summary under the name, e.g. "Flasche füllbar, ganzjährig".
 function nearbyInfo(properties) {
   const tags = properties.tags || {};
   if (properties.category !== "main") {
@@ -69,7 +59,7 @@ function nearbyItem(feature) {
 
   const icon = element("span", `nearby-icon nearby-icon-${properties.category}`);
   icon.setAttribute("aria-hidden", "true");
-  icon.innerHTML = properties.category === "main" ? NEARBY_DROP_SVG : fallbackGlyph(properties.amenity);
+  icon.innerHTML = properties.category === "main" ? DROP_SVG : fallbackGlyph(properties.amenity);
   button.appendChild(icon);
 
   const text = element("span", "nearby-text");
@@ -79,14 +69,12 @@ function nearbyItem(feature) {
   button.appendChild(element("span", "nearby-distance", formatDistance(properties.distance_m)));
 
   button.addEventListener("click", () => selectNearby(feature));
-  const item = element("li");
-  item.appendChild(button);
-  return item;
+  return listItem(button);
 }
 
-// "nearbychange" tells other views (the phone's bottom sheet) to refresh.
+// "nearbychange" refreshes the phone's bottom sheet.
 function setNearbyNotice(text, isError) {
-  $("#nearby-notice").text(text || "").toggleClass("error", Boolean(isError)).prop("hidden", !text);
+  showMessage("#nearby-notice", text, isError);
   map.fire("nearbychange");
 }
 
@@ -102,9 +90,7 @@ function renderNearby() {
       nearby.showAll = true;
       renderNearby();
     });
-    const item = element("li");
-    item.appendChild(more);
-    list.appendChild(item);
+    list.appendChild(listItem(more));
   }
   map.fire("nearbychange");
 }
@@ -135,9 +121,8 @@ function drawNearbyLine(target) {
   }
 }
 
-// Popups open above their marker and can hide the user's dot and the line.
-// Pick the lowest zoom (from the current one up) at which popup, point and user
-// are all visible, and center on them. If nothing fits, the view stays.
+// The popup opens above its marker and can hide the user's dot and the line: find the
+// lowest zoom (from the current one up) at which popup, point and user all fit.
 function revealUserNextTo(marker) {
   const popupElement = marker.getPopup() && marker.getPopup().getElement();
   if (!userLocation || !popupElement) {
@@ -172,11 +157,10 @@ function openNearbyMarker(marker) {
 }
 
 function selectNearby(feature) {
-  map.fire("showmap"); // the phone's list view switches to the map first
+  map.fire("showmap");
   const [lon, lat] = feature.geometry.coordinates;
   const target = L.latLng(lat, lon);
   highlightNearby(featureKey(feature));
-  // Show the user and the point together, then open the point.
   const bounds = userLocation ? L.latLngBounds([userLocation, target]) : L.latLngBounds([target, target]);
   map.fitBounds(bounds, { padding: [80, 80], maxZoom: 17, animate: false });
 
@@ -190,7 +174,6 @@ function selectNearby(feature) {
   openNearbyMarker(markerFor(feature).addTo(nearby.tempLayer));
 }
 
-// Value of the API's category parameter for the checked categories, or null for none.
 function nearbyCategoryParam() {
   const { categories } = nearby;
   if (categories.length === 0) {
@@ -207,14 +190,11 @@ function clearNearby() {
   nearby.lineLayer.clearLayers();
 }
 
-// Shown when only drinking water is checked and none is within the radius.
 function renderShowFallbackButton() {
   const button = element("button", "link-button", "Gastronomie & Läden in der Nähe zeigen");
   button.type = "button";
   button.addEventListener("click", () => enableCategory("fallback"));
-  const item = element("li");
-  item.appendChild(button);
-  document.getElementById("nearby-list").appendChild(item);
+  document.getElementById("nearby-list").appendChild(listItem(button));
 }
 
 function emptyNearbyMessage(category, radius) {
@@ -228,7 +208,6 @@ function emptyNearbyMessage(category, radius) {
   return `Im Umkreis von ${radius} gibt es keine Trinkwasserstellen und keine Gastronomie & Läden${suffix}.`;
 }
 
-// force: reload even if the position has barely moved (e.g. categories changed).
 async function loadNearby(latlng, force = false) {
   if (!force && nearby.lastQuery && nearby.lastQuery.distanceTo(latlng) < NEARBY_MIN_MOVE_M) {
     return;
@@ -255,7 +234,7 @@ async function loadNearby(latlng, force = false) {
     nearby.filters.forEach((name) => params.append("filter", name));
     const data = await getJson(`/api/nearest?${params}`);
     if (requestId !== nearby.requestId) {
-      return; // a newer request has been started meanwhile
+      return; // a newer request was started meanwhile
     }
     clearNearby();
     nearby.features = data.features;
@@ -277,7 +256,6 @@ async function loadNearby(latlng, force = false) {
   }
 }
 
-// categories: the checked categories, e.g. ["main"] or ["main", "fallback"].
 function setNearbyCategories(categories) {
   nearby.categories = categories;
   if (userLocation) {
@@ -285,8 +263,7 @@ function setNearbyCategories(categories) {
   }
 }
 
-// filters: active attribute filters (filters.js), e.g. ["bottle"]. The canton
-// filter does not apply here: the list is about the user's surroundings.
+// Without the canton filter: the list is about the user's surroundings.
 function setNearbyFilters(names) {
   nearby.filters = names;
   if (userLocation) {
@@ -299,9 +276,8 @@ function initNearby(categories, filterNames) {
   nearby.filters = filterNames;
   nearby.tempLayer = L.layerGroup().addTo(map);
   nearby.lineLayer = L.layerGroup().addTo(map);
-  // Keep the list and the line in sync, also when a point is opened or closed
-  // on the map directly. Opening another point closes the previous one first,
-  // so the line always belongs to the open point.
+  // Opening another point closes the previous one first, so the line always
+  // belongs to the open point.
   map.on("pointselect", (event) => {
     const [lon, lat] = event.feature.geometry.coordinates;
     highlightNearby(featureKey(event.feature));
@@ -313,9 +289,8 @@ function initNearby(categories, filterNames) {
     if (nearby.activeKey === key) {
       highlightNearby(null);
     }
-    // A point shown only for the list (its category is hidden) goes away with its popup.
-    // Removed after the event: removing it while Leaflet still closes the popup
-    // leaves its icon behind.
+    // Removed after the event: removing a marker while Leaflet still closes its
+    // popup leaves the icon behind.
     setTimeout(() => {
       nearby.tempLayer.eachLayer((layer) => {
         if (featureKey(layer.feature) === key && !layer.isPopupOpen()) {

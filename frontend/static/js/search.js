@@ -1,17 +1,22 @@
-// Place search in the header: Nominatim (OpenStreetMap's geocoder), limited to
-// Switzerland. Usage policy: at most one request per second and no search while
-// typing, so it only runs on Enter. https://operations.osmfoundation.org/policies/nominatim/
+// Nominatim usage policy: at most one request per second and no search while typing.
+// https://operations.osmfoundation.org/policies/nominatim/
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const SEARCH_MIN_INTERVAL_MS = 1100;
 const SEARCH_MAX_ZOOM = 16;
 
 const search = {
   lastRequestAt: 0,
-  requestId: 0, // answers to older searches are ignored
-  layer: null // marker of the chosen place
+  requestId: 0,
+  layer: null
 };
 
-// Nominatim's "addresstype" in words; types not listed get no label.
+const SEARCH_ICON = L.divIcon({
+  className: "search-marker",
+  html: '<span class="search-pin"></span>',
+  iconSize: [24, 24],
+  iconAnchor: [12, 29] // tip of the rotated pin
+});
+
 const PLACE_TYPES = {
   city: "Stadt",
   town: "Ort",
@@ -30,7 +35,7 @@ const PLACE_TYPES = {
 };
 
 function setSearchMessage(text, isError) {
-  $("#search-message").text(text || "").toggleClass("error", Boolean(isError)).prop("hidden", !text);
+  showMessage("#search-message", text, isError);
 }
 
 function closeSearchResults() {
@@ -38,8 +43,6 @@ function closeSearchResults() {
   $("#place-search").attr("aria-expanded", "false");
 }
 
-// Readable title and detail line from Nominatim's address parts, e.g.
-// { title: "Bahnhofstrasse 1", rest: "8001 Zürich, Kanton Zürich" }.
 function placeLabel(result) {
   const address = result.address || {};
   const locality = address.city || address.town || address.village || address.hamlet || address.municipality || "";
@@ -70,11 +73,7 @@ function goToPlace(result) {
 
   const { title } = placeLabel(result);
   search.layer.clearLayers();
-  L.marker(latlng, {
-    icon: L.divIcon({ className: "search-marker", html: '<span class="search-pin"></span>', iconSize: [24, 24], iconAnchor: [12, 29] }), // tip of the rotated pin
-    keyboard: false,
-    title
-  })
+  L.marker(latlng, { icon: SEARCH_ICON, keyboard: false, title })
     .bindTooltip(title, { direction: "top", offset: [0, -30] })
     .addTo(search.layer);
   $("#place-search").val(title);
@@ -92,9 +91,7 @@ function renderSearchResults(results) {
       button.appendChild(element("span", "search-result-rest", rest));
     }
     button.addEventListener("click", () => goToPlace(result));
-    const item = element("li");
-    item.appendChild(button);
-    list.appendChild(item);
+    list.appendChild(listItem(button));
   });
   list.hidden = false;
   $("#place-search").attr("aria-expanded", "true");
@@ -111,7 +108,7 @@ async function runSearch(query) {
     await new Promise((resolve) => setTimeout(resolve, sendAt - Date.now()));
   }
   if (requestId !== search.requestId) {
-    return; // a newer search was started while waiting: do not send this one
+    return; // a newer search was started meanwhile
   }
 
   const params = new URLSearchParams({
@@ -125,7 +122,7 @@ async function runSearch(query) {
   try {
     const results = await getJson(`${NOMINATIM_URL}?${params}`);
     if (requestId !== search.requestId) {
-      return; // answer to an older search
+      return;
     }
     if (results.length === 0) {
       setSearchMessage(`Kein Ort „${query}“ in der Schweiz gefunden.`, true);
@@ -154,14 +151,13 @@ function initSearch() {
     const query = input.val().trim();
     closeSearchResults();
     if (query.length < 2) {
-      search.requestId++; // cancels a search still running
+      search.requestId++; // cancels a running search
       setSearchMessage("Bitte mindestens 2 Zeichen eingeben.", true);
       return;
     }
     runSearch(query);
   });
 
-  // Clearing the field removes the place marker and cancels a running search.
   input.on("input", () => {
     if (!input.val().trim()) {
       search.requestId++;

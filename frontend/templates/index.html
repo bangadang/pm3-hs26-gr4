@@ -5,10 +5,7 @@
 
 {% block head %}
   <script>
-    // Ask for the position right away, while the map libraries are still loading.
-    // Fast network fix first; location.js refines it with GPS afterwards.
-    // Resolves to a position, to { error }, or to null when not asked
-    // (no support, or the user blocked location for this site before).
+    // Inline in <head>: the position request starts before the map libraries are loaded.
     window.earlyLocation = (function () {
       if (!navigator.geolocation || !window.isSecureContext) {
         return Promise.resolve(null);
@@ -110,7 +107,7 @@
 
     <section id="map" class="map" aria-label="Karte der Trinkwasserstellen"></section>
 
-    <!-- Phone only: the nearest point below the map (mockup "Mobil"). -->
+    <!-- Phone only. -->
     <section id="nearest-sheet" class="nearest-sheet" aria-labelledby="nearest-sheet-label">
       <span class="sheet-handle" aria-hidden="true"></span>
       <h2 id="nearest-sheet-label" class="section-label">Nächste Trinkwasserstelle</h2>
@@ -127,7 +124,7 @@
     </section>
   </main>
 
-  <!-- Phone only: switches between map and list (mockup "Mobil"). -->
+  <!-- Phone only. -->
   <nav class="mobile-tabs" aria-label="Ansicht">
     <button type="button" class="mobile-tab" data-view="map" aria-pressed="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>

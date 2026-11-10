@@ -1,4 +1,3 @@
-// Leaflet map: one cluster layer per category (drinking water; gastronomy & shops), legend.
 const SWITZERLAND_CENTER = [46.8, 8.2];
 const SWITZERLAND_ZOOM = 8;
 
@@ -16,7 +15,6 @@ function markerIcon(className, html, size) {
   });
 }
 
-// White line symbols (24x24) inside the brown square of a fallback place, one per type.
 const FALLBACK_GLYPHS = {
   restaurant: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 1.5-3 4.5-3 8h3"/>',
   cafe: '<path d="M4 9h12v4a6 6 0 0 1-6 6h0a6 6 0 0 1-6-6zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M12 3.5v2.5"/>',
@@ -25,10 +23,8 @@ const FALLBACK_GLYPHS = {
   supermarket: '<path d="M3 4h2.5l2.2 10.5h9.8L19.5 7.5H6.4"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="16" cy="19" r="1.4"/>'
 };
 
-// Fallback types in legend order, with the labels from popup.js.
 const FALLBACK_TYPES = ["restaurant", "cafe", "bar", "pub", "supermarket"];
 
-// Symbol of a fallback type, or "" for an unknown type (plain square).
 function fallbackGlyph(amenity) {
   const paths = FALLBACK_GLYPHS[amenity];
   return paths
@@ -44,9 +40,7 @@ function squareIcons(amenity) {
   };
 }
 
-// One shared icon per type and state; thousands of markers reuse them.
-// Drinking water (drinking_water, water_point) is a drop; every fallback type
-// is a brown square with its own symbol.
+// Shared icons: thousands of markers reuse them.
 const MARKER_ICONS = {
   main: {
     normal: markerIcon("drop-marker", `<span class="drop">${DROP_SVG}</span>`, 30),
@@ -90,7 +84,6 @@ function createClusterLayer(category) {
 }
 
 // Static content only, so an HTML string is fine here.
-// A <details> element: open on wide screens, folded on the phone, where the map is small.
 const LegendControl = L.Control.extend({
   options: { position: "bottomleft" },
   onAdd() {
@@ -120,9 +113,8 @@ function initMap() {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
-  // Leaflet only notices window resizes; the container also changes size when
-  // the phone's bottom sheet grows or the view switches between map and list.
-  // (Next frame: resizing inside the callback can trigger "ResizeObserver loop" errors.)
+  // Leaflet only notices window resizes, not the bottom sheet or the map/list switch.
+  // Next frame: resizing inside the callback causes "ResizeObserver loop" errors.
   new ResizeObserver(() => requestAnimationFrame(() => map.invalidateSize()))
     .observe(document.getElementById("map"));
   L.control.zoom({ position: "topright", zoomInTitle: "Hineinzoomen", zoomOutTitle: "Herauszoomen" }).addTo(map);
@@ -139,21 +131,18 @@ function initMap() {
       close.setAttribute("title", "Schliessen");
     }
   });
-  return map;
 }
 
-// "minLon,minLat,maxLon,maxLat" of the visible area, as the API expects it.
+// "minLon,minLat,maxLon,maxLat", as the API expects it.
 function currentBbox() {
   const b = map.getBounds();
   return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(",");
 }
 
-// Unique key of an OSM element, e.g. "node/123".
 function featureKey(feature) {
   return `${feature.properties.type}/${feature.properties.osm_id}`;
 }
 
-// Markers in the category layers by featureKey, to find them from the nearby list.
 const markerIndex = new Map();
 
 function markerFor(feature) {
@@ -161,10 +150,8 @@ function markerFor(feature) {
   const icons = iconsFor(feature.properties);
   const marker = L.marker([lat, lon], { icon: icons.normal, title: displayName(feature.properties) });
   marker.feature = feature;
-  // Built on each open, so thousands of markers do not create popups up front,
-  // and the route starts at the user's position once it is known (location.js).
+  // Built on open: no popups up front, and the route uses the latest user position.
   marker.bindPopup(() => popupFor(feature.properties, marker.getLatLng(), userLocation), POPUP_OPTIONS);
-  // "pointselect"/"pointdeselect" tell other parts (nearby list) which point is open.
   marker.on("popupopen", () => {
     marker.setIcon(icons.selected);
     map.fire("pointselect", { feature });
@@ -176,8 +163,6 @@ function markerFor(feature) {
   return marker;
 }
 
-// Every loaded marker per category; the cluster layers hold only those that
-// pass the filters (filters.js).
 const allMarkers = { main: [], fallback: [] };
 
 function addPoints(category, features) {
@@ -187,7 +172,6 @@ function addPoints(category, features) {
   categoryLayers[category].addLayers(markers.filter((marker) => matchesFilters(marker.feature)));
 }
 
-// Rebuilds the cluster layers after a filter change.
 function applyFilters() {
   map.closePopup();
   Object.entries(categoryLayers).forEach(([category, layer]) => {
@@ -196,18 +180,15 @@ function applyFilters() {
   });
 }
 
-// Counted from allMarkers, not from the cluster layer: the layer adds markers in
-// chunks (chunkedLoading), so right after a filter change it is not complete yet.
+// From allMarkers, not the cluster layer: with chunkedLoading it is incomplete right after a change.
 function filteredMarkers(category) {
   return allMarkers[category].filter((marker) => matchesFilters(marker.feature));
 }
 
-// Number of points of a category that pass the filters.
 function visiblePointCount(category) {
   return filteredMarkers(category).length;
 }
 
-// Bounds of the drinking-water points that pass the filters, or null.
 function filteredMainBounds() {
   const markers = filteredMarkers("main");
   return markers.length ? L.latLngBounds(markers.map((marker) => marker.getLatLng())) : null;
@@ -222,7 +203,6 @@ function setCategoryVisible(category, visible) {
   }
 }
 
-// Short hint on top of the map, e.g. while loading. null hides it.
 function setMapHint(text) {
   if (text) {
     $("#map").attr("data-hint", text);

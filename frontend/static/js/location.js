@@ -1,14 +1,7 @@
-// "Mein Standort": shows the user's position on the map and remembers it
-// (userLocation) for the route links and the nearby list.
-// Instead of the browser's geolocation, the user can also pick the position
-// on the map
-//
-// On page load the position is requested by a small script in <head>
-// (window.earlyLocation, see index.html), so the request runs while the map
-// libraries are still downloading. That first fix is coarse but fast (Wi-Fi or
-// network); a high-accuracy (GPS) request afterwards only refines the dot.
+// The first position comes from window.earlyLocation (index.html), requested while the
+// libraries still load: coarse but fast. A GPS request afterwards only refines the dot.
 const LOCATE_ZOOM = 16;
-const COARSE_ACCURACY_M = 500; // above this, show the whole accuracy circle instead
+const COARSE_ACCURACY_M = 500;
 const LOCATE_ERRORS = {
   1: "Zugriff auf den Standort wurde verweigert. Du kannst ihn in den Browser-Einstellungen erlauben oder auf der Karte wählen.",
   2: "Der Standort konnte nicht bestimmt werden.",
@@ -22,16 +15,24 @@ const PICK_LABEL = "Standort auf der Karte wählen";
 const PICK_CANCEL_LABEL = "Auswahl abbrechen";
 const PICK_HINT = "Wähle deinen Standort auf der Karte";
 
-let userLocation = null;
-let userMarker = null;
-let accuracyCircle = null;
-
 const USER_ICON = L.divIcon({
   className: "user-marker",
   html: '<span class="user-dot"></span>',
   iconSize: [22, 22],
   iconAnchor: [11, 11]
 });
+
+let userLocation = null;
+let userMarker = null;
+let accuracyCircle = null;
+
+const locator = {
+  // "manual" (button), "refine" (GPS after the early fix; errors stay silent),
+  // "picked" (clicked on the map; late geolocation answers are ignored).
+  mode: "manual",
+  picking: null,
+  onLocated: null
+};
 
 function setLocateBusy(busy) {
   $("#locate-button")
@@ -41,23 +42,17 @@ function setLocateBusy(busy) {
     .text(busy ? "Suche Standort…" : "Mein Standort");
 }
 
+// "nearbychange" refreshes the phone's bottom sheet.
 function setLocationMessage(text, isError) {
-  $("#location-message").text(text).toggleClass("error", Boolean(isError)).prop("hidden", !text);
+  showMessage("#location-message", text, isError);
   map.fire("nearbychange");
-}
-
-function formatDistance(meters) {
-  if (meters < 1000) {
-    return `${Math.round(meters)} m`;
-  }
-  return `${(meters / 1000).toLocaleString("de-CH", { maximumFractionDigits: 1 })} km`;
 }
 
 function geolocationAvailable() {
   return Boolean(navigator.geolocation) && window.isSecureContext;
 }
 
-// accuracy: in meters, or null for a position picked on the map (no circle).
+// accuracy: null for a position picked on the map (exact, no circle).
 function drawUserLocation(latlng, accuracy) {
   if (!userMarker) {
     userMarker = L.marker(latlng, {
@@ -85,111 +80,104 @@ function centerOnUser(latlng, accuracy) {
   }
 }
 
-// onLocated(latlng, force) runs after every new position, e.g. to load nearby
-// points; force is true for a picked position, which counts even when close by.
-// earlyLocation: the promise started in <head>; it resolves to a position,
-// to { error }, or to null when nothing was asked (blocked before, unsupported).
-// centerOnEarlyLocation: false keeps the map where it is (e.g. a canton link).
-function initLocateButton(onLocated, { earlyLocation = null, centerOnEarlyLocation = true } = {}) {
-  // Where the current position comes from:
-  // "manual" (button), "refine" (GPS after the early fix; errors stay silent),
-  // "picked" (clicked on the map; late geolocation answers are ignored).
-  let mode = "manual";
-  let picking = null; // while picking: the message to restore on cancel
-
-  function useLocation(latlng, accuracy, moveMap) {
-    userLocation = latlng;
-    drawUserLocation(latlng, accuracy);
-    if (moveMap) {
-      centerOnUser(latlng, accuracy);
-    }
-    setLocationMessage(accuracy
-      ? `Standort gefunden (Genauigkeit ± ${formatDistance(accuracy)}).`
-      : "Standort auf der Karte gesetzt.");
-    if (onLocated) {
-      onLocated(latlng, !accuracy);
-    }
+function useLocation(latlng, accuracy, moveMap) {
+  userLocation = latlng;
+  drawUserLocation(latlng, accuracy);
+  if (moveMap) {
+    centerOnUser(latlng, accuracy);
   }
-
-  function setPicking(active) {
-    $(".pick-location")
-      .attr("aria-pressed", String(active))
-      .text(active ? PICK_CANCEL_LABEL : PICK_LABEL);
-    if (active) {
-      $("#map").attr("data-pick-hint", PICK_HINT);
-      map.on("click", onPickClick);
-    } else {
-      $("#map").removeAttr("data-pick-hint");
-      map.off("click", onPickClick);
-    }
+  setLocationMessage(accuracy
+    ? `Standort gefunden (Genauigkeit ± ${formatDistance(accuracy)}).`
+    : "Standort auf der Karte gesetzt.");
+  if (locator.onLocated) {
+    locator.onLocated(latlng, !accuracy);
   }
+}
 
-  function startPicking() {
-    const message = $("#location-message");
-    picking = { text: message.prop("hidden") ? "" : message.text(), isError: message.hasClass("error") };
-    map.fire("showmap"); // the phone's list view switches to the map first
-    setPicking(true);
-    setLocationMessage(`${PICK_HINT}.`); // Esc or the button again cancels
+function setPickingUi(active) {
+  $(".pick-location")
+    .attr("aria-pressed", String(active))
+    .text(active ? PICK_CANCEL_LABEL : PICK_LABEL);
+  if (active) {
+    $("#map").attr("data-pick-hint", PICK_HINT);
+    map.on("click", onPickClick);
+  } else {
+    $("#map").removeAttr("data-pick-hint");
+    map.off("click", onPickClick);
   }
+}
 
-  function cancelPicking() {
-    setPicking(false);
-    setLocationMessage(picking.text, picking.isError);
-    picking = null;
-  }
+function startPicking() {
+  const message = $("#location-message");
+  locator.picking = { text: message.prop("hidden") ? "" : message.text(), isError: message.hasClass("error") };
+  map.fire("showmap");
+  setPickingUi(true);
+  setLocationMessage(`${PICK_HINT}.`);
+}
 
-  function onPickClick(event) {
-    setPicking(false);
-    picking = null;
-    mode = "picked";
-    setLocateBusy(false);
-    useLocation(event.latlng, null, false);
-  }
+function stopPicking() {
+  setPickingUi(false);
+  locator.picking = null;
+}
 
-  map.on("locationfound", (event) => {
-    setLocateBusy(false);
-    if (mode !== "picked") {
-      useLocation(event.latlng, event.accuracy, mode === "manual");
-    }
-  });
-  map.on("locationerror", (event) => {
-    setLocateBusy(false);
-    if (mode === "manual") {
-      setLocationMessage(LOCATE_ERRORS[event.code] || LOCATE_UNSUPPORTED, true);
-    }
-  });
+function cancelPicking() {
+  const previous = locator.picking;
+  stopPicking();
+  setLocationMessage(previous.text, previous.isError);
+}
 
-  $(".pick-location").on("click", () => (picking ? cancelPicking() : startPicking()));
+function onPickClick(event) {
+  stopPicking();
+  locator.mode = "picked";
+  setLocateBusy(false);
+  useLocation(event.latlng, null, false);
+}
+
+function initPickLocation() {
+  $(".pick-location").on("click", () => (locator.picking ? cancelPicking() : startPicking()));
   $(document).on("keydown", (event) => {
-    if (event.key === "Escape" && picking) {
+    if (event.key === "Escape" && locator.picking) {
       cancelPicking();
     }
   });
+}
 
-  $("#locate-button").prop("disabled", false).on("click", () => {
-    if (!geolocationAvailable()) {
-      setLocationMessage(LOCATE_UNSUPPORTED, true);
-      return;
-    }
-    if (picking) {
-      setPicking(false);
-      picking = null;
-    }
-    mode = "manual";
-    setLocateBusy(true);
-    setLocationMessage("");
-    map.locate({ enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
-  });
+function onLocationFound(event) {
+  setLocateBusy(false);
+  if (locator.mode !== "picked") {
+    useLocation(event.latlng, event.accuracy, locator.mode === "manual");
+  }
+}
 
-  if (!earlyLocation) {
+function onLocationError(event) {
+  setLocateBusy(false);
+  if (locator.mode === "manual") {
+    setLocationMessage(LOCATE_ERRORS[event.code] || LOCATE_UNSUPPORTED, true);
+  }
+}
+
+function locateManually() {
+  if (!geolocationAvailable()) {
+    setLocationMessage(LOCATE_UNSUPPORTED, true);
     return;
   }
+  if (locator.picking) {
+    stopPicking();
+  }
+  locator.mode = "manual";
+  setLocateBusy(true);
+  setLocationMessage("");
+  map.locate({ enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+
+// earlyLocation resolves to a position, to { error }, or to null when nothing was asked.
+function useEarlyLocation(earlyLocation, centerMap) {
   setLocateBusy(true);
   setLocationMessage("Bestimme deinen Standort…");
   earlyLocation.then((result) => {
     setLocateBusy(false);
-    if (mode === "picked" || picking) {
-      return; // the user picked (or is picking) a position meanwhile
+    if (locator.mode === "picked" || locator.picking) {
+      return;
     }
     if (!result) {
       setLocationMessage("");
@@ -200,9 +188,20 @@ function initLocateButton(onLocated, { earlyLocation = null, centerOnEarlyLocati
       return;
     }
     const { latitude, longitude, accuracy } = result.coords;
-    useLocation(L.latLng(latitude, longitude), accuracy, centerOnEarlyLocation);
-    // Sharpen the dot with GPS in the background; the map stays where it is.
-    mode = "refine";
+    useLocation(L.latLng(latitude, longitude), accuracy, centerMap);
+    locator.mode = "refine";
     map.locate({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
+}
+
+// onLocated(latlng, force): force is true for a picked position, which counts even when close by.
+function initLocateButton(onLocated, { earlyLocation = null, centerOnEarlyLocation = true } = {}) {
+  locator.onLocated = onLocated;
+  map.on("locationfound", onLocationFound);
+  map.on("locationerror", onLocationError);
+  $("#locate-button").prop("disabled", false).on("click", locateManually);
+  initPickLocation();
+  if (earlyLocation) {
+    useEarlyLocation(earlyLocation, centerOnEarlyLocation);
+  }
 }

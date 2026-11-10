@@ -1,14 +1,9 @@
-// Filters of the map page: attribute chips and canton.
-// The rules mirror FILTERS in backend/app/services/nearest_service.py, which the
-// nearby list uses; the map filters in the browser because all drinking-water
-// points are loaded anyway.
+// Must match FILTERS in backend/app/services/nearest_service.py (used by the nearby list).
 
 const FILTER_RULES = {
-  // Explicit yes required.
   bottle: { label: "Flasche füllbar", categories: ["main"], test: (tags) => tags.bottle === "yes" },
   wheelchair: { label: "Rollstuhlgängig", categories: ["main", "fallback"], test: (tags) => tags.wheelchair === "yes" },
-  // Only points known to be seasonal or to charge are dropped: most fountains have
-  // no such tag and are year-round and free.
+  // Drop only points known to be seasonal or to charge: most fountains have no such tag.
   year_round: { label: "Ganzjährig", categories: ["main"], test: (tags) => !tags.seasonal || tags.seasonal === "no" },
   free: { label: "Kostenlos", categories: ["main"], test: (tags) => tags.fee !== "yes" }
 };
@@ -22,11 +17,10 @@ const CANTON_NAMES = {
 };
 
 const filters = {
-  active: new Set(), // keys of FILTER_RULES
-  canton: "" // "" = all cantons
+  active: new Set(),
+  canton: ""
 };
 
-// True if a point passes the active filters (chips and canton).
 function matchesFilters(feature) {
   const properties = feature.properties;
   if (filters.canton && properties.canton !== filters.canton) {
@@ -50,8 +44,7 @@ function activeFilterNames() {
   return [...filters.active];
 }
 
-// Keeps ?canton=XX in the address, so a link (e.g. from the statistics page)
-// opens the map filtered to one canton.
+// ?canton=XX in the address lets a link (e.g. from the statistics page) open the map filtered.
 function writeCantonToUrl() {
   const url = new URL(window.location.href);
   if (filters.canton) {
@@ -71,7 +64,6 @@ function updateResetButton() {
   $("#reset-filters").prop("hidden", !filtersActive());
 }
 
-// onChange({ cantonChanged }) runs after every change of a chip or the canton.
 function initFilters(onChange) {
   const select = $("#canton-select");
   Object.entries(CANTON_NAMES)

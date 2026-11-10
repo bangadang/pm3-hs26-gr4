@@ -1,5 +1,3 @@
-// Map page: drinking water is loaded once in full; gastronomy and shops are loaded for the
-// visible area when switched on and zoomed in far enough.
 const PAGE_SIZE = 5000; // maximum the API allows per request
 const FALLBACK_MIN_ZOOM = 12;
 
@@ -14,7 +12,7 @@ const state = {
   reloadAfterPopup: false
 };
 
-// Drops points already on the map (pages without sort order, overlapping areas).
+// Pages have no sort order and fallback areas overlap, so points can come twice.
 function onlyNew(features, seen) {
   return features.filter((feature) => {
     const key = featureKey(feature);
@@ -92,8 +90,8 @@ async function loadFallbackInView() {
     return;
   }
   setCategoryVisible("fallback", true);
-  // Adding markers re-renders the clusters, which closes an open popup.
-  // Wait until it is closed; the autopan of a popup would otherwise close it at once.
+  // Adding markers re-renders the clusters and closes an open popup; the popup's
+  // autopan would close it at once. So wait until it is closed.
   if (state.popupOpen) {
     state.reloadAfterPopup = true;
     return;
@@ -152,8 +150,7 @@ $(function () {
   initCategoryToggles(onCategoryToggle);
   initFilters(onFiltersChanged);
   initSearch();
-  // Opened with ?canton=XX (e.g. from the statistics page): show that canton,
-  // the user's position must not pull the map away from it.
+  // A canton link must not be pulled away to the user's position.
   const cantonFromLink = filters.canton !== "";
   initNearby(selectedCategories(), activeFilterNames());
   initLocateButton((latlng, force) => loadNearby(latlng, force), {

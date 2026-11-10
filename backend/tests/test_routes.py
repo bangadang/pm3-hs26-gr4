@@ -45,7 +45,7 @@ def test_index_has_the_elements_the_scripts_need(client):
     for element_id in element_ids:
         assert f'id="{element_id}"' in html
     for script in (
-        "js/api.js", "js/popup.js", "js/filters.js", "js/map.js",
+        "js/common.js", "js/popup.js", "js/filters.js", "js/map.js",
         "js/location.js", "js/nearby.js", "js/search.js", "js/sidebar.js",
         "js/mobile.js", "js/app.js",
     ):
@@ -61,7 +61,7 @@ def test_statistik_has_the_elements_the_scripts_need(client):
     assert response.status_code == 200
     for element_id in ("canton-chart", "status", "kpi-total"):
         assert f'id="{element_id}"' in html
-    for script in ("js/api.js", "js/charts.js", "js/stats.js"):
+    for script in ("js/common.js", "js/charts.js", "js/stats.js"):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
 

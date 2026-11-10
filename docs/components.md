@@ -50,12 +50,12 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 
 | File | Purpose |
 |------|---------|
-| `base.html` | Shared layout: header (logo, navigation Karte/Statistik), skip link, fonts, jQuery and `api.js` |
+| `base.html` | Shared layout: header (logo, navigation Karte/Statistik), skip link, fonts, jQuery and `common.js` |
 | `index.html` | Map page: search and location in the header, sidebar (categories, filters, nearby list), map, phone sheet and tab bar; requests the position in `<head>` (`window.earlyLocation`) |
 | `statistik.html` | Statistics page: KPI cards, canton chart, placeholders for the sections not built yet |
-| `api.js` | `getJson`, `formatCount`, status line and load errors |
+| `common.js` | `getJson`, `formatCount`, `formatDistance`, `element()`/`listItem()` (DOM from text only), `showMessage()`, status line and load errors |
 | `app.js` | Wires the map page: loads all drinking-water points (paged, 5,000 per request), gastronomy & shops per visible area from zoom 12, category counts; status line and map hints |
-| `map.js` | Leaflet map, one marker-cluster layer per category, drop markers and square markers with a symbol per fallback type, foldable legend, `markerIndex`, `applyFilters()`, reduced motion |
+| `map.js` | Leaflet map, one marker-cluster layer per category, drop markers and square markers with a symbol per fallback type, foldable legend, `markerIndex`, `applyFilters()` |
 | `popup.js` | Popup content (known tags only, address, route and OSM links), built from text nodes |
 | `filters.js` | Filter chips and canton select; same rules as `FILTERS` in `nearest_service.py`; canton in the URL |
 | `location.js` | Automatic location on load and "Mein Standort", or a position picked on the map; blue dot and accuracy circle; `userLocation` |

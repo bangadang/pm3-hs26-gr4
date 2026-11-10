@@ -1,6 +1,3 @@
-// Popup with the details of one point. Built from DOM nodes and textContent only,
-// never from HTML strings: names and tags are user data from OSM.
-
 const TYPE_LABELS = {
   drinking_water: "Trinkwasser",
   water_point: "Wasserstelle",
@@ -37,7 +34,6 @@ function displayName(properties) {
   return UNNAMED_LABELS[properties.amenity] || `${typeLabel(properties.amenity)} ohne Namen`;
 }
 
-// "yes" -> "ja"; values OSM has no translation for are shown as they are.
 function tagValue(tags, key) {
   const value = tags[key];
   if (!value) {
@@ -46,7 +42,6 @@ function tagValue(tags, key) {
   return TAG_VALUES[value] || value;
 }
 
-// "Bahnhofstrasse 1, 8001 Zürich" from the addr:* tags, or null.
 function addressOf(tags) {
   const street = [tags["addr:street"], tags["addr:housenumber"]].filter(Boolean).join(" ");
   const place = [tags["addr:postcode"], tags["addr:city"]].filter(Boolean).join(" ");
@@ -64,21 +59,10 @@ function coordinates(latlng) {
   return `${latlng.lat.toFixed(6)},${latlng.lng.toFixed(6)}`;
 }
 
-// Walking route on openstreetmap.org. Without a known start the user enters it there.
+// Without a start, the user enters it on openstreetmap.org.
 function routeUrl(to, from) {
   const start = from ? coordinates(from) : "";
   return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=${start}%3B${coordinates(to)}`;
-}
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
 }
 
 function detailRow(list, label, value) {
@@ -94,7 +78,6 @@ function linkButton(text, href, className) {
   return link;
 }
 
-// routeStart: the user's position if known, else null.
 function popupFor(properties, latlng, routeStart) {
   const tags = properties.tags || {};
   const box = element("div", "poi");
@@ -109,7 +92,6 @@ function popupFor(properties, latlng, routeStart) {
     box.appendChild(element("p", "poi-warning", "Laut OSM kein Trinkwasser."));
   }
 
-  // Only what OSM actually knows; most points carry no extra tags.
   const known = POPUP_ROWS
     .map((row) => ({ label: row.label, value: tagValue(tags, row.tag) }))
     .filter((row) => row.value);

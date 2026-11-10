@@ -111,7 +111,7 @@ Locally the same image talks to a `mongo` container started by Docker Compose.
 
 Two pages share `templates/base.html` (header with logo, navigation, skip link, `lang="de-CH"`): the map at `/` (`index.html`) and the statistics at `/statistik` (`statistik.html`). Libraries come from CDNs: jQuery 3.7.1, Leaflet 1.9.4 with the plugin Leaflet.markercluster 1.5.3, Chart.js 4.4.4 (statistics only). The scripts are plain files without a build step; each covers one part of the map page:
 
-- `api.js`: `getJson`, number format, status line (both pages).
+- `common.js`: `getJson`, number and distance format, `element()` for safe DOM building, messages and status line (both pages).
 - `index.html` (inline in `<head>`): asks for the position right away (`window.earlyLocation`, fast network fix), while the libraries are still loading.
 - `map.js`: Leaflet map, one cluster layer per category (`main` drop markers, `fallback` brown squares with a symbol per type), foldable legend (folded on the phone), `markerIndex` by `type/osm_id`, `applyFilters()`.
 - `popup.js`: popup of a point (name, type, OSM reference, known tags only, address, route and OSM links). Built from text nodes, never HTML, because OSM data is user data.
