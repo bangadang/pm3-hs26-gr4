@@ -11,11 +11,11 @@
 - Backend API with validation, JSON errors and `/health`; 60 tests; CI.
 - Data: snapshot of 45,035 Swiss amenities (main and fallback types) with canton, loader for local MongoDB and Atlas.
 - Deployment: Render + Atlas, auto deploy from protected `main` after CI.
-- Simple frontend: map of the visible area, type dropdown (main and fallback types), canton chart.
+- Frontend after the mockup: map of all drinking-water points, categories with legend, popups, automatic location, nearby list with distances and straight-line route, filters, place search, phone layout with tab bar and sheet. Statistics page with the canton chart.
 
 ## Roadmap
-1. **Nearest point:** `GET /api/nearest` is implemented (nearest `main` points within the radius, else `fallback`, with distances, via `$geoNear`). Still open: a UI for it (list, location button) and a straight-line route (street routing can be added later).
-2. **Map performance:** the map already loads by viewport; add marker clustering (15,217 main points, API limit 5,000 per request).
+1. **Statistics page:** reference values per inhabitants and area, tag completeness, top towns, click on a bar opens the map for that canton (`/?canton=XX` already works).
+2. **First load:** compress API responses or send a slimmer point format for the map.
 3. **Data operations:** migration scaffolding based on `schema_version`, Atlas backup routine (`mongodump`), periodic snapshot refresh.
 4. **Quality:** API documentation (OpenAPI), type checking in CI, coverage measurement, browser smoke test in CI.
 5. **More amenity types** (for example toilets) through `backend/data_import/amenity_types.py` and a snapshot refresh.

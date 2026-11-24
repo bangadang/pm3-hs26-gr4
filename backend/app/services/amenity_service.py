@@ -24,11 +24,14 @@ def find_amenities(
     amenity_type: str | None = None,
     limit: int = 2000,
     skip: int = 0,
+    category: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Query amenities with optional bounding box and type filters."""
+    """Query amenities with optional bounding box, type and category filters."""
     query: dict[str, Any] = {}
     if amenity_type:
         query["amenity"] = amenity_type
+    if category:
+        query["category"] = category
     if bbox:
         # bbox = [min_lon, min_lat, max_lon, max_lat]
         query["location"] = {

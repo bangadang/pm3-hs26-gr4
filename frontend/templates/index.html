@@ -1,37 +1,156 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OSM Drinking Water Finder</title>
+{% extends "base.html" %}
+
+{% block title %}Karte · Trinkwasser Finder Schweiz{% endblock %}
+{% block body_class %}page-map{% endblock %}
+
+{% block head %}
+  <script>
+    // Inline in <head>: the position request starts before the map libraries are loaded.
+    window.earlyLocation = (function () {
+      if (!navigator.geolocation || !window.isSecureContext) {
+        return Promise.resolve(null);
+      }
+      var allowed = navigator.permissions
+        ? navigator.permissions.query({ name: "geolocation" })
+            .then(function (status) { return status.state !== "denied"; }, function () { return true; })
+        : Promise.resolve(true);
+      return allowed.then(function (ok) {
+        if (!ok) {
+          return null;
+        }
+        return new Promise(function (resolve) {
+          navigator.geolocation.getCurrentPosition(
+            resolve,
+            function (error) { resolve({ error: error }); },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+          );
+        });
+      });
+    })();
+  </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-</head>
-<body>
-  <main>
-    <header>
-      <h1>Drinking water in Switzerland</h1>
-      <p>OpenStreetMap points for runners and walkers.</p>
-    </header>
-    <div class="controls">
-      <label for="type-select">Show</label>
-      <select id="type-select" disabled></select>
-      <span class="legend"><i class="dot main"></i> drinking water <i class="dot fallback"></i> fallback</span>
-    </div>
-    <p id="status" role="status" aria-live="polite">Loading...</p>
-    <section id="map" aria-label="Map of drinking-water points"></section>
-    <section class="statistics">
-      <h2>Points by canton</h2>
-      <div class="chart-box">
-        <canvas id="canton-chart" aria-label="Number of points per canton"></canvas>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+{% endblock %}
+
+{% block header_tools %}
+  <div class="header-tools">
+    <form id="search-form" class="search" role="search" autocomplete="off">
+      <label for="place-search" class="visually-hidden">Ort, Adresse oder PLZ suchen</label>
+      <button id="search-button" type="submit" class="search-button" aria-label="Suchen" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      </button>
+      <input id="place-search" type="search" placeholder="Ort, Adresse oder PLZ suchen" enterkeyhint="search"
+             aria-controls="search-results" aria-expanded="false" disabled>
+      <ul id="search-results" class="search-results" aria-label="Suchergebnisse" hidden></ul>
+      <p id="search-message" class="search-message" role="status" aria-live="polite" hidden></p>
+    </form>
+    <button id="locate-button" type="button" class="button button-secondary" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      <span class="button-label">Mein Standort</span>
+    </button>
+  </div>
+{% endblock %}
+
+{% block content %}
+  <main id="main" class="map-layout" tabindex="-1">
+    <aside id="sidebar" class="sidebar" aria-label="Kategorien, Filter und Punkte in der Nähe">
+      <section class="sidebar-section" aria-labelledby="categories-heading">
+        <h2 id="categories-heading" class="section-label">Kategorien</h2>
+        <div id="category-list" class="category-list">
+          <label class="category-option">
+            <input type="checkbox" value="main" checked disabled autocomplete="off">
+            <span class="category-name">Trinkwasser</span>
+            <span class="category-count" data-category="main"></span>
+          </label>
+          <label class="category-option">
+            <input type="checkbox" value="fallback" disabled autocomplete="off">
+            <span class="category-name">Gastronomie & Läden</span>
+            <span class="category-count" data-category="fallback"></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="sidebar-section" aria-labelledby="filter-heading">
+        <h2 id="filter-heading" class="section-label">Filter</h2>
+        <div id="filter-chips" class="chips">
+          <button type="button" class="chip" data-filter="bottle" aria-pressed="false" disabled>Flasche füllbar</button>
+          <button type="button" class="chip" data-filter="wheelchair" aria-pressed="false" disabled>Rollstuhlgängig</button>
+          <button type="button" class="chip" data-filter="year_round" aria-pressed="false" disabled>Ganzjährig</button>
+          <button type="button" class="chip" data-filter="free" aria-pressed="false" disabled>Kostenlos</button>
+        </div>
+        <label for="canton-select" class="field-label">Kanton</label>
+        <select id="canton-select" class="select" disabled autocomplete="off">
+          <option value="">Alle Kantone</option>
+        </select>
+        <button id="reset-filters" type="button" class="link-button reset-filters" hidden>Filter zurücksetzen</button>
+      </section>
+
+      <section class="sidebar-section nearby-section" aria-labelledby="nearby-heading">
+        <div class="section-head">
+          <h2 id="nearby-heading" class="section-label">In der Nähe</h2>
+          <span class="section-hint">sortiert nach Distanz</span>
+        </div>
+        <p id="location-message" class="location-message" role="status" aria-live="polite" hidden></p>
+        <button id="pick-location" type="button" class="link-button pick-location" aria-pressed="false">Standort auf der Karte wählen</button>
+        <p id="nearby-notice" class="nearby-notice" role="status" aria-live="polite" hidden></p>
+        <ul id="nearby-list" class="nearby-list">
+          <li class="empty-hint">Bestimme deinen Standort, um Trinkwasserstellen in der Nähe zu sehen.</li>
+        </ul>
+      </section>
+
+      <p id="status" class="status" role="status" aria-live="polite">Lade Daten…</p>
+
+      <p class="attribution">
+        Daten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, ODbL.
+      </p>
+    </aside>
+
+    <section id="map" class="map" aria-label="Karte der Trinkwasserstellen"></section>
+
+    <!-- Phone only. -->
+    <section id="nearest-sheet" class="nearest-sheet" aria-labelledby="nearest-sheet-label">
+      <span class="sheet-handle" aria-hidden="true"></span>
+      <h2 id="nearest-sheet-label" class="section-label">Nächste Trinkwasserstelle</h2>
+      <p id="nearest-sheet-message" class="nearest-sheet-message">Bestimme deinen Standort, um Trinkwasserstellen in der Nähe zu sehen.</p>
+      <button id="nearest-sheet-pick" type="button" class="link-button pick-location" aria-pressed="false">Standort auf der Karte wählen</button>
+      <div id="nearest-sheet-point" class="nearest-sheet-point" hidden>
+        <button id="nearest-sheet-name" type="button" class="nearest-sheet-name"></button>
+        <p id="nearest-sheet-meta" class="nearest-sheet-meta"></p>
+        <div class="nearest-sheet-actions">
+          <a id="nearest-sheet-route" class="button button-primary" href="#" target="_blank" rel="noopener noreferrer">Route starten</a>
+          <button id="nearest-sheet-next" type="button" class="button button-secondary">Nächste</button>
+        </div>
       </div>
     </section>
   </main>
-  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+  <!-- Phone only. -->
+  <nav class="mobile-tabs" aria-label="Ansicht">
+    <button type="button" class="mobile-tab" data-view="map" aria-pressed="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
+      Karte
+    </button>
+    <button type="button" class="mobile-tab" data-view="list" aria-pressed="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>
+      Liste
+    </button>
+    <a class="mobile-tab" href="{{ url_for('pages.statistik') }}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      Statistik
+    </a>
+  </nav>
+{% endblock %}
+
+{% block scripts %}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="{{ url_for('static', filename='js/popup.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/filters.js') }}"></script>
   <script src="{{ url_for('static', filename='js/map.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/location.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/nearby.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/search.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/mobile.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-</body>
-</html>
+{% endblock %}

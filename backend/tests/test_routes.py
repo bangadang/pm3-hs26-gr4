@@ -28,17 +28,58 @@ def test_index_uses_frontend_template_and_static_assets(client):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert b"Drinking water in Switzerland" in response.data
+    assert "Trinkwasser Finder" in response.get_data(as_text=True)
     assert client.get("/static/css/style.css").status_code == 200
 
 
 def test_index_has_the_elements_the_scripts_need(client):
     html = client.get("/").get_data(as_text=True)
 
-    for element_id in ("map", "type-select", "status", "canton-chart"):
+    element_ids = (
+        "map", "status", "category-list", "nearby-list", "nearby-notice",
+        "locate-button", "location-message", "pick-location",
+        "filter-chips", "canton-select", "reset-filters",
+        "search-form", "place-search", "search-results",
+        "main", "nearest-sheet", "nearest-sheet-route", "nearest-sheet-pick",
+    )
+    for element_id in element_ids:
         assert f'id="{element_id}"' in html
-    for script in ("js/map.js", "js/charts.js", "js/app.js"):
+    for script in (
+        "js/common.js", "js/popup.js", "js/filters.js", "js/map.js",
+        "js/location.js", "js/nearby.js", "js/search.js", "js/sidebar.js",
+        "js/mobile.js", "js/app.js",
+    ):
+        assert script in html
         assert client.get(f"/static/{script}").status_code == 200
+    assert "leaflet.markercluster" in html
+
+
+def test_statistik_has_the_elements_the_scripts_need(client):
+    response = client.get("/statistik")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    for element_id in ("canton-chart", "status", "kpi-total"):
+        assert f'id="{element_id}"' in html
+    for script in ("js/common.js", "js/charts.js", "js/stats.js"):
+        assert script in html
+        assert client.get(f"/static/{script}").status_code == 200
+
+
+def test_pages_start_with_a_skip_link_to_the_main_content(client):
+    for path in ("/", "/statistik"):
+        html = client.get(path).get_data(as_text=True)
+
+        assert 'class="skip-link" href="#main"' in html
+        assert '<main id="main"' in html
+
+
+def test_navigation_marks_the_current_page(client):
+    index_html = client.get("/").get_data(as_text=True)
+    stats_html = client.get("/statistik").get_data(as_text=True)
+
+    assert 'href="/" aria-current="page"' in index_html
+    assert 'href="/statistik" aria-current="page"' in stats_html
 
 
 def test_amenities_rejects_non_numeric_bbox(client):
@@ -70,6 +111,20 @@ def test_amenities_filters_by_type(client, seed_amenities):
     data = response.json
     assert len(data["features"]) == 1
     assert data["features"][0]["properties"]["name"] == "Zurich Restaurant"
+
+
+def test_amenities_filters_by_category(client, seed_amenities):
+    response = client.get("/api/amenities?category=fallback&bbox=8.5,47.3,8.6,47.4")
+
+    names = [f["properties"]["name"] for f in response.json["features"]]
+    assert names == ["Zurich Restaurant"]
+
+
+def test_amenities_rejects_unknown_category(client):
+    response = client.get("/api/amenities?category=toilets")
+
+    assert response.status_code == 400
+    assert "error" in response.json
 
 
 def test_amenities_filters_by_bbox(client, seed_amenities):

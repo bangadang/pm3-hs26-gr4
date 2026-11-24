@@ -82,6 +82,118 @@ def test_nearest_returns_empty_when_nothing_in_radius(client, seed_nearest):
 
 
 @pytest.mark.integration
+def test_nearest_category_all_mixes_categories_by_distance(client, seed_nearest):
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "radius": 5000, "category": "all"}
+    )
+
+    assert response.json["fallback"] is False
+    assert _names(response) == [
+        "Near Restaurant", "Near Fountain", "Far Supermarket", "Far Fountain"
+    ]
+
+
+@pytest.mark.integration
+def test_nearest_category_fallback_returns_only_fallback(client, seed_nearest):
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "radius": 5000, "category": "fallback"}
+    )
+
+    assert response.json["fallback"] is False
+    assert _names(response) == ["Near Restaurant", "Far Supermarket"]
+
+
+@pytest.mark.integration
+def test_nearest_category_main_does_not_fall_back(client, seed_nearest):
+    # Around the restaurant, 20 m: no fountain; without category this falls back.
+    response = client.get(
+        "/api/nearest",
+        query_string={"lat": 47.3780, "lon": 8.5404, "radius": 20, "category": "main"},
+    )
+
+    assert response.json["fallback"] is False
+    assert response.json["features"] == []
+
+
+@pytest.mark.integration
+def test_nearest_rejects_unknown_category(client):
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "category": "toilets"}
+    )
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+@pytest.fixture
+def seed_tagged(db):
+    """Fountains near Zurich HB with different tags, plus two restaurants."""
+    def tagged(osm_id, name, category, lon, **tags):
+        doc = _doc(osm_id, "drinking_water" if category == "main" else "restaurant",
+                   category, name, lon, 47.3779)
+        doc["tags"] = tags
+        return doc
+
+    db.amenities.insert_many(
+        [
+            tagged(10, "Plain", "main", 8.5404),
+            tagged(11, "Bottle", "main", 8.5405, bottle="yes"),
+            tagged(12, "Summer", "main", 8.5406, seasonal="summer"),
+            tagged(13, "All Year", "main", 8.5407, seasonal="no", wheelchair="yes"),
+            tagged(14, "Paid", "main", 8.5408, fee="yes"),
+            tagged(20, "Restaurant", "fallback", 8.5409),
+            tagged(21, "Accessible Restaurant", "fallback", 8.5410, wheelchair="yes"),
+        ]
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("filters", "expected"),
+    [
+        (["bottle"], ["Bottle"]),
+        (["wheelchair"], ["All Year"]),
+        (["year_round"], ["Plain", "Bottle", "All Year", "Paid"]),
+        (["free"], ["Plain", "Bottle", "Summer", "All Year"]),
+        (["year_round", "free"], ["Plain", "Bottle", "All Year"]),
+    ],
+)
+def test_nearest_applies_filters_to_main_points(client, seed_tagged, filters, expected):
+    response = client.get(
+        "/api/nearest",
+        query_string={**ZURICH, "category": "main", "filter": filters},
+    )
+
+    assert response.status_code == 200
+    assert _names(response) == expected
+
+
+@pytest.mark.integration
+def test_nearest_filters_apply_per_category_when_mixed(client, seed_tagged):
+    # bottle only concerns drinking water; wheelchair concerns both categories.
+    response = client.get(
+        "/api/nearest",
+        query_string={**ZURICH, "category": "all", "filter": ["bottle", "wheelchair"]},
+    )
+
+    assert _names(response) == ["Accessible Restaurant"]
+
+    response = client.get(
+        "/api/nearest", query_string={**ZURICH, "category": "all", "filter": "bottle"}
+    )
+
+    assert _names(response) == ["Bottle", "Restaurant", "Accessible Restaurant"]
+
+
+@pytest.mark.integration
+def test_nearest_rejects_unknown_filter(client):
+    response = client.get("/api/nearest", query_string={**ZURICH, "filter": "sauna"})
+
+    assert response.status_code == 400
+    assert "error" in response.json
+
+
+@pytest.mark.integration
 def test_nearest_returns_at_most_ten(db, client):
     db.amenities.insert_many(
         [

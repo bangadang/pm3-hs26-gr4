@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Statistik · Trinkwasser Finder Schweiz{% endblock %}
+{% block body_class %}page-stats{% endblock %}
+
+{% block content %}
+  <main id="main" class="stats-layout" tabindex="-1">
+    <div class="stats-head">
+      <div>
+        <h1>Trinkwasserstellen in der Schweiz</h1>
+        <p class="lead">Auswertung der OSM-Daten aus MongoDB, gruppiert nach Kanton.</p>
+      </div>
+      <div class="stats-controls">
+        <div class="field">
+          <label for="stats-category" class="field-label">Kategorie</label>
+          <select id="stats-category" class="select" disabled>
+            <option value="main">Trinkwasser</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="field-label" id="reference-label">Bezugsgrösse</span>
+          <div class="segmented" role="group" aria-labelledby="reference-label">
+            <button type="button" aria-pressed="true" disabled>Absolut</button>
+            <button type="button" aria-pressed="false" disabled>pro 10 000 Einw.</button>
+            <button type="button" aria-pressed="false" disabled>pro 100 km²</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="card kpi">
+        <span class="kpi-label">Trinkwasserstellen total</span>
+        <span class="kpi-value" id="kpi-total">–</span>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-label">Dichte Schweiz</span>
+        <span class="kpi-value" id="kpi-density">–<span class="kpi-unit"> pro 100 km²</span></span>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-label">Mit Angabe zur Rollstuhlgängigkeit</span>
+        <span class="kpi-value" id="kpi-wheelchair">– %</span>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-label">Datenstand (Overpass Import)</span>
+        <span class="kpi-value" id="kpi-date">–</span>
+      </div>
+    </div>
+
+    <section class="card chart-card" aria-labelledby="canton-chart-heading">
+      <div class="card-head">
+        <h2 id="canton-chart-heading">Trinkwasserstellen pro Kanton</h2>
+        <p id="status" class="status" role="status" aria-live="polite">Lade Daten…</p>
+      </div>
+      <div class="chart-box">
+        <canvas id="canton-chart" aria-label="Anzahl Trinkwasserstellen pro Kanton" role="img"></canvas>
+      </div>
+    </section>
+
+    <div class="two-columns">
+      <section class="card" aria-labelledby="coverage-heading">
+        <h2 id="coverage-heading">Vollständigkeit der OSM-Attribute</h2>
+        <p class="empty-hint">Wird in einem späteren Schritt ergänzt.</p>
+      </section>
+      <section class="card" aria-labelledby="cities-heading">
+        <h2 id="cities-heading">Städte mit den meisten Trinkwasserstellen</h2>
+        <p class="empty-hint">Wird in einem späteren Schritt ergänzt.</p>
+      </section>
+    </div>
+
+    <p class="attribution">
+      Daten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, ODbL.
+    </p>
+  </main>
+{% endblock %}
+
+{% block scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/stats.js') }}"></script>
+{% endblock %}
