@@ -61,6 +61,15 @@ def test_statistik_has_the_elements_the_scripts_need(client):
     assert response.status_code == 200
     for element_id in ("canton-chart", "status", "kpi-total"):
         assert f'id="{element_id}"' in html
+    for element_id in (
+        "stats-category", "stats-reference", "canton-chart-heading", "kpi-total-label",
+        "kpi-density", "kpi-wheelchair", "kpi-date", "kpi-date-label",
+        "coverage-list", "coverage-note", "cities-heading", "cities-list", "cities-empty",
+    ):
+        assert f'id="{element_id}"' in html
+    for reference in ("absolute", "population", "area"):
+        assert f'data-reference="{reference}"' in html
+    assert '<option value="all">' in html
     for script in ("js/common.js", "js/charts.js", "js/stats.js"):
         assert script in html
         assert client.get(f"/static/{script}").status_code == 200
@@ -162,8 +171,34 @@ def test_stats_group_by_canton_returns_breakdowns_and_density(client, seed_ameni
         "by_amenity": {"drinking_water": 1, "restaurant": 1},
         "by_category": {"main": 1, "fallback": 1},
         "main_per_km2": round(1 / 1729, 4),
+        "area_km2": 1729,
+        "population": 1_606_000,
+        "wheelchair_by_amenity": {"drinking_water": 1, "restaurant": 1},
     }
     assert stats["BE"]["by_category"] == {"main": 1, "fallback": 0}
+    assert stats["BE"]["wheelchair_by_amenity"] == {"drinking_water": 0}
+
+
+def test_stats_meta_is_empty_before_the_first_import(client):
+    response = client.get("/api/stats/meta")
+
+    assert response.status_code == 200
+    assert response.json == {"osm_base": None, "fetched_at": None, "loaded_at": None}
+
+
+def test_stats_meta_returns_the_import_dates(client, db):
+    db.meta.insert_one(
+        {"_id": "amenities", "osm_base": None, "fetched_at": "2026-11-26T08:00:00+00:00",
+         "loaded_at": "2026-11-26T09:00:00+00:00"}
+    )
+
+    response = client.get("/api/stats/meta")
+
+    assert response.json == {
+        "osm_base": None,
+        "fetched_at": "2026-11-26T08:00:00+00:00",
+        "loaded_at": "2026-11-26T09:00:00+00:00",
+    }
 
 
 def test_stats_group_by_rejects_invalid_group(client):
@@ -285,3 +320,45 @@ def test_internal_error_returns_json(client, app, monkeypatch):
 
     assert response.status_code == 500
     assert response.json == {"error": "internal server error"}
+
+
+def test_stats_completeness_counts_tags_per_type(client, seed_amenities):
+    response = client.get("/api/stats/completeness")
+
+    assert response.status_code == 200
+    assert response.json["total"] == 4
+    assert response.json["tags"]["wheelchair"] == 2
+    assert response.json["tags"]["name"] == 0
+    assert "addr:street" in response.json["tags"]
+
+    only_restaurants = client.get("/api/stats/completeness?type=restaurant").json
+    assert only_restaurants["total"] == 1
+    assert only_restaurants["tags"]["wheelchair"] == 1
+
+
+def test_stats_completeness_of_unknown_type_is_empty(client, seed_amenities):
+    response = client.get("/api/stats/completeness?type=bench")
+
+    assert response.json["total"] == 0
+    assert set(response.json["tags"].values()) == {0}
+
+
+def test_stats_by_municipality_ranks_and_filters(client, seed_amenities, db):
+    db.amenities.insert_one(
+        {"osm_id": 9, "type": "node", "amenity": "cafe", "canton": "GE", "municipality": None}
+    )
+
+    ranked = client.get("/api/stats/by-municipality").json
+    assert ranked == [
+        {"municipality": "Zürich", "canton": "ZH", "count": 2},
+        {"municipality": "Bern", "canton": "BE", "count": 1},
+    ]
+    water = client.get("/api/stats/by-municipality?type=drinking_water&limit=1").json
+    assert water == [{"municipality": "Bern", "canton": "BE", "count": 1}]
+
+
+def test_stats_by_municipality_rejects_bad_limit(client):
+    for limit in ("0", "51", "ten", "-1"):
+        response = client.get(f"/api/stats/by-municipality?limit={limit}")
+        assert response.status_code == 400
+    assert client.get("/api/stats/by-municipality?type=has spaces").status_code == 400

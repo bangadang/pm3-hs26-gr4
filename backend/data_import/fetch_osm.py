@@ -9,6 +9,9 @@ out on the public Overpass instance. Every request carries a User-Agent that
 says who we are and what the data is used for, as the Overpass usage policy
 asks.
 
+Municipality boundaries are fetched per canton as well, and every point gets
+the name of the municipality it lies in (see municipalities.py).
+
 Usage: python -m backend.data_import.fetch_osm [output_path]
 """
 
@@ -16,15 +19,18 @@ import gzip
 import json
 import logging
 import os
+import re
 import sys
 import time
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import requests
 
 from .amenity_types import FALLBACK_TYPES, MAIN_TYPES, classify, trim_tags
+from .municipalities import MunicipalityIndex, build_boundary_query
 
 log = logging.getLogger(__name__)
 
@@ -40,11 +46,12 @@ OVERPASS_URLS = tuple(
 USER_AGENT = (
     "pm3-hs26-gr4-drinking-water-finder/1.0 "
     "(ZHAW PM3 student project; one-off snapshot of Swiss drinking water and "
-    "fallback amenities, ~180 small queries per refresh; "
+    "fallback amenities plus municipality boundaries, ~210 queries per refresh; "
     "https://github.com/bangadang/pm3-hs26-gr4)"
 )
 DEFAULT_OUTPUT = Path("data/amenities.geojson.gz")
 PAUSE_SECONDS = 2
+ISO_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 MAX_ATTEMPTS = 5
 CACHE_DIR = Path(os.environ.get("FETCH_CACHE_DIR", "data/.fetch_cache"))
 
@@ -98,8 +105,24 @@ def element_to_feature(element: dict[str, Any], canton: str) -> dict[str, Any] |
     }
 
 
-def query_overpass(query: str) -> list[dict[str, Any]]:
-    """POST a query, retrying with backoff on rate limits and timeouts."""
+def _iso_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def osm_date(value: Any) -> str | None:
+    """Return value if it is an ISO 8601 timestamp, else None.
+
+    overpass-api.de reports timestamp_osm_base as a date; overpass.osm.ch reports
+    a replication sequence number ("118747"), which cannot be turned into a date.
+    """
+    return value if isinstance(value, str) and ISO_TIMESTAMP.match(value) else None
+
+
+def query_overpass(query: str) -> dict[str, Any]:
+    """POST a query, retrying with backoff on rate limits and timeouts.
+
+    Returns {"osm_base": <OSM data date or None>, "fetched_at": <now>, "elements": [...]}.
+    """
     for attempt in range(1, MAX_ATTEMPTS + 1):
         url = OVERPASS_URLS[(attempt - 1) % len(OVERPASS_URLS)]
         response = requests.post(
@@ -114,51 +137,128 @@ def query_overpass(query: str) -> list[dict[str, Any]]:
             time.sleep(wait)
             continue
         response.raise_for_status()
-        return response.json().get("elements", [])
-    return []
+        body = response.json()
+        return {
+            "osm_base": osm_date(body.get("osm3s", {}).get("timestamp_osm_base")),
+            "fetched_at": _iso_now(),
+            "elements": body.get("elements", []),
+        }
+    return {"osm_base": None, "fetched_at": _iso_now(), "elements": []}
 
 
-def cached_query(canton: str, key: str, value: str) -> list[dict[str, Any]]:
-    """Return the elements for one canton/type, from the cache if already fetched."""
-    path = CACHE_DIR / f"{canton}_{key}_{value}.json"
+def cached_query(canton: str, key: str, value: str) -> dict[str, Any]:
+    """Return {"osm_base", "fetched_at", "elements"} for one canton/type, cached."""
+    return _cached(f"{canton}_{key}_{value}", build_query(canton, key, value))
+
+
+def cached_boundaries(canton: str) -> dict[str, Any]:
+    """Return {"osm_base", "fetched_at", "elements"} with one canton's municipality boundaries."""
+    return _cached(f"{canton}_boundaries", build_boundary_query(canton))
+
+
+def _cached(name: str, query: str) -> dict[str, Any]:
+    """Run an Overpass query once and keep the answer in CACHE_DIR/<name>.json."""
+    path = CACHE_DIR / f"{name}.json"
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    elements = query_overpass(build_query(canton, key, value))
+        cached = json.loads(path.read_text(encoding="utf-8"))
+        # Older cache files hold only the element list, or lack fetched_at;
+        # the file's modification time is when it was fetched.
+        if isinstance(cached, list):
+            cached = {"elements": cached}
+        modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        return {
+            "osm_base": osm_date(cached.get("osm_base")),
+            "fetched_at": cached.get("fetched_at") or modified.isoformat(timespec="seconds"),
+            "elements": cached.get("elements", []),
+        }
+    result = query_overpass(query)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(elements), encoding="utf-8")
+    path.write_text(json.dumps(result), encoding="utf-8")
     time.sleep(PAUSE_SECONDS)
-    return elements
+    return result
 
 
 def fetch_all(
     cantons: tuple[str, ...] | list[str] = CANTONS,
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """Fetch every canton and type separately; return (features, failed queries)."""
+) -> tuple[list[dict[str, Any]], list[str], dict[str, str | None]]:
+    """Fetch every canton and type separately.
+
+    Returns (features, failed queries, metadata). metadata holds the oldest
+    osm_base (OSM data date, if the server reports one) and the oldest
+    fetched_at of all answers, so the snapshot is at least as fresh as those.
+    """
     features: dict[tuple[str, int], dict[str, Any]] = {}
     failed: list[str] = []
+    osm_dates: list[str] = []
+    fetch_dates: list[str] = []
+
+    def note_dates(result: dict[str, Any]) -> None:
+        if result.get("osm_base"):
+            osm_dates.append(result["osm_base"])
+        if result.get("fetched_at"):
+            fetch_dates.append(result["fetched_at"])
+
+    boundaries: list[dict[str, Any]] = []
     for canton in cantons:
         found = 0
+        try:
+            result = cached_boundaries(canton)
+            boundaries.extend(result["elements"])
+            note_dates(result)
+        except requests.RequestException as exc:
+            log.error("%s boundaries failed: %s", canton, exc)
+            failed.append(f"{canton}/boundaries")
         for key, value in SELECTORS:
             try:
-                elements = cached_query(canton, key, value)
+                result = cached_query(canton, key, value)
             except requests.RequestException as exc:
                 log.error("%s %s=%s failed: %s", canton, key, value, exc)
                 failed.append(f"{canton}/{key}={value}")
                 continue
-            for element in elements:
+            note_dates(result)
+            for element in result["elements"]:
                 feature = element_to_feature(element, canton)
                 if feature:
                     props = feature["properties"]
                     features[(props["osm_type"], props["osm_id"])] = feature
                     found += 1
         log.info("%s: %d features", canton, found)
-    return list(features.values()), failed
+    assign_municipalities(list(features.values()), MunicipalityIndex(boundaries))
+    # ISO 8601 UTC strings sort chronologically. Mixed "Z"/"+00:00" suffixes
+    # don't matter: the date and time part comes first.
+    metadata = {
+        "osm_base": min(osm_dates, default=None),
+        "fetched_at": min(fetch_dates, default=None),
+    }
+    return list(features.values()), failed, metadata
 
 
-def write_snapshot(features: list[dict[str, Any]], path: Path) -> None:
-    """Write features as a gzipped GeoJSON FeatureCollection."""
+def assign_municipalities(features: list[dict[str, Any]], index: MunicipalityIndex) -> None:
+    """Set properties.municipality on every feature from its location (None if outside all)."""
+    missing = 0
+    for feature in features:
+        lon, lat = feature["geometry"]["coordinates"]
+        municipality = index.lookup(lon, lat)
+        feature["properties"]["municipality"] = municipality
+        missing += municipality is None
+    log.info("%d municipality boundaries; %d of %d points outside all of them",
+             len(index), missing, len(features))
+
+
+def write_snapshot(
+    features: list[dict[str, Any]], path: Path, metadata: dict[str, str | None] | None = None
+) -> None:
+    """Write features as a gzipped GeoJSON FeatureCollection.
+
+    The dates (osm_base, fetched_at) go into a top-level "metadata" member, which GeoJSON
+    allows as a foreign member and the loader copies into MongoDB.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    collection = {"type": "FeatureCollection", "features": features}
+    collection = {
+        "type": "FeatureCollection",
+        "metadata": metadata or {"osm_base": None, "fetched_at": None},
+        "features": features,
+    }
     with gzip.open(path, "wt", encoding="utf-8") as out:
         json.dump(collection, out, ensure_ascii=False, separators=(",", ":"))
 
@@ -169,7 +269,7 @@ def main(argv: list[str] | None = None) -> None:
     args = sys.argv[1:] if argv is None else argv
     output = Path(args[0]) if args else DEFAULT_OUTPUT
 
-    features, failed = fetch_all()
+    features, failed, metadata = fetch_all()
     if failed:
         log.error(
             "%d queries failed (%s). Not writing the snapshot; run again to continue "
@@ -177,10 +277,12 @@ def main(argv: list[str] | None = None) -> None:
             len(failed), ", ".join(failed),
         )
         sys.exit(1)
-    write_snapshot(features, output)
+    write_snapshot(features, output, metadata)
 
     by_type = Counter(f["properties"]["amenity"] for f in features)
     log.info("Wrote %d features to %s (%.1f MB)", len(features), output, output.stat().st_size / 1e6)
+    log.info("OSM data as of %s, fetched from %s", metadata["osm_base"] or "unknown",
+             metadata["fetched_at"] or "unknown")
     for amenity, count in by_type.most_common():
         log.info("  %-14s %d", amenity, count)
 

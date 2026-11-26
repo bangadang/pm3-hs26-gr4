@@ -49,7 +49,7 @@ The loader is idempotent: it upserts by OSM type and id and prunes documents fro
 MONGO_URI="<atlas uri>" MONGO_DB_NAME=osm uv run --project backend/app python -m backend.data_import.load_to_mongo
 ```
 
-**Refresh the snapshot** (rare): `uv run --project backend/app python -m backend.data_import.fetch_osm` queries Overpass once per canton and amenity type (about 180 small requests, a few minutes), then commit the new file and re-run the loader. See `docs/deployment/runbook.md`.
+**Refresh the snapshot** (rare): `uv run --project backend/app python -m backend.data_import.fetch_osm` queries Overpass once per canton and amenity type, plus once per canton for the municipality boundaries (208 requests, a few minutes), then commit the new file and re-run the loader. See `docs/deployment/runbook.md`.
 
 ### Configuration
 

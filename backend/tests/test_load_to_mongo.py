@@ -17,6 +17,7 @@ def test_feature_to_document_maps_fields():
     assert (doc["osm_id"], doc["type"], doc["amenity"], doc["category"]) == (101, "node", "drinking_water", "main")
     assert doc["load_id"] == 7
     assert doc["schema_version"] == 1
+    assert doc["municipality"] == feature["properties"].get("municipality")
 
 
 def test_invalid_features_are_rejected():
@@ -105,6 +106,38 @@ def test_load_counts_discarded_features_and_missing_canton(mongo_container, clea
     assert result["outside_switzerland"] == 1
     assert result["missing_canton"] == 1
     assert "Loaded 1 POIs without a canton." in caplog.text
+
+
+@pytest.mark.integration
+def test_load_records_osm_date_and_load_time(mongo_container, clean_db, tmp_path):
+    import json
+
+    snapshot = tmp_path / "snapshot.geojson"
+    snapshot.write_text(
+        json.dumps({
+            "metadata": {"osm_base": "2026-10-11T19:00:00Z", "fetched_at": "2026-11-26T09:00:00+00:00"},
+            "features": read_features(SAMPLE),
+        }),
+        encoding="utf-8",
+    )
+    load(snapshot, mongo_container, clean_db)
+
+    with MongoClient(mongo_container) as client:
+        info = client[clean_db].meta.find_one({"_id": "amenities"})
+    assert info["osm_base"] == "2026-10-11T19:00:00Z"
+    assert info["fetched_at"] == "2026-11-26T09:00:00+00:00"
+    assert info["loaded_at"]
+
+
+@pytest.mark.integration
+def test_load_without_metadata_records_only_load_time(mongo_container, clean_db):
+    load(SAMPLE, mongo_container, clean_db)
+
+    with MongoClient(mongo_container) as client:
+        info = client[clean_db].meta.find_one({"_id": "amenities"})
+    assert info["osm_base"] is None
+    assert info["fetched_at"] is None
+    assert info["loaded_at"]
 
 
 @pytest.mark.integration
