@@ -9,8 +9,10 @@ out on the public Overpass instance. Every request carries a User-Agent that
 says who we are and what the data is used for, as the Overpass usage policy
 asks.
 
-Municipality boundaries are fetched per canton as well, and every point gets
-the name of the municipality it lies in (see municipalities.py).
+Municipality boundaries are fetched per canton as well, plus the canton
+boundaries once; every point gets the name and BFS number of the municipality
+it lies in, and the snapshot lists all Swiss municipalities with their canton
+(see municipalities.py).
 
 Usage: python -m backend.data_import.fetch_osm [output_path]
 """
@@ -30,7 +32,7 @@ from typing import Any
 import requests
 
 from .amenity_types import FALLBACK_TYPES, MAIN_TYPES, classify, trim_tags
-from .municipalities import MunicipalityIndex, build_boundary_query
+from .municipalities import CantonIndex, MunicipalityIndex, build_boundary_query, build_canton_query
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +48,7 @@ OVERPASS_URLS = tuple(
 USER_AGENT = (
     "pm3-hs26-gr4-drinking-water-finder/1.0 "
     "(ZHAW PM3 student project; one-off snapshot of Swiss drinking water and "
-    "fallback amenities plus municipality boundaries, ~210 queries per refresh; "
+    "fallback amenities plus municipality and canton boundaries, ~210 queries per refresh; "
     "https://github.com/bangadang/pm3-hs26-gr4)"
 )
 DEFAULT_OUTPUT = Path("data/amenities.geojson.gz")
@@ -156,6 +158,11 @@ def cached_boundaries(canton: str) -> dict[str, Any]:
     return _cached(f"{canton}_boundaries", build_boundary_query(canton))
 
 
+def cached_cantons() -> dict[str, Any]:
+    """Return {"osm_base", "fetched_at", "elements"} with the 26 canton boundaries."""
+    return _cached("CH_cantons", build_canton_query())
+
+
 def _cached(name: str, query: str) -> dict[str, Any]:
     """Run an Overpass query once and keep the answer in CACHE_DIR/<name>.json."""
     path = CACHE_DIR / f"{name}.json"
@@ -180,12 +187,13 @@ def _cached(name: str, query: str) -> dict[str, Any]:
 
 def fetch_all(
     cantons: tuple[str, ...] | list[str] = CANTONS,
-) -> tuple[list[dict[str, Any]], list[str], dict[str, str | None]]:
+) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
     """Fetch every canton and type separately.
 
     Returns (features, failed queries, metadata). metadata holds the oldest
     osm_base (OSM data date, if the server reports one) and the oldest
-    fetched_at of all answers, so the snapshot is at least as fresh as those.
+    fetched_at of all answers, so the snapshot is at least as fresh as those,
+    plus the list of Swiss municipalities ({bfs, name, canton}).
     """
     features: dict[tuple[str, int], dict[str, Any]] = {}
     failed: list[str] = []
@@ -199,6 +207,14 @@ def fetch_all(
             fetch_dates.append(result["fetched_at"])
 
     boundaries: list[dict[str, Any]] = []
+    canton_boundaries: list[dict[str, Any]] = []
+    try:
+        result = cached_cantons()
+        canton_boundaries = result["elements"]
+        note_dates(result)
+    except requests.RequestException as exc:
+        log.error("canton boundaries failed: %s", exc)
+        failed.append("CH/cantons")
     for canton in cantons:
         found = 0
         try:
@@ -223,40 +239,44 @@ def fetch_all(
                     features[(props["osm_type"], props["osm_id"])] = feature
                     found += 1
         log.info("%s: %d features", canton, found)
-    assign_municipalities(list(features.values()), MunicipalityIndex(boundaries))
+    index = MunicipalityIndex(boundaries, CantonIndex(canton_boundaries))
+    assign_municipalities(list(features.values()), index)
     # ISO 8601 UTC strings sort chronologically. Mixed "Z"/"+00:00" suffixes
     # don't matter: the date and time part comes first.
     metadata = {
         "osm_base": min(osm_dates, default=None),
         "fetched_at": min(fetch_dates, default=None),
+        "municipalities": index.municipalities(),
     }
     return list(features.values()), failed, metadata
 
 
 def assign_municipalities(features: list[dict[str, Any]], index: MunicipalityIndex) -> None:
-    """Set properties.municipality on every feature from its location (None if outside all)."""
+    """Set properties.municipality and municipality_bfs from the location (None if outside all)."""
     missing = 0
     for feature in features:
         lon, lat = feature["geometry"]["coordinates"]
         municipality = index.lookup(lon, lat)
-        feature["properties"]["municipality"] = municipality
+        feature["properties"]["municipality"] = municipality["name"] if municipality else None
+        feature["properties"]["municipality_bfs"] = municipality["bfs"] if municipality else None
         missing += municipality is None
-    log.info("%d municipality boundaries; %d of %d points outside all of them",
-             len(index), missing, len(features))
+    without_canton = sum(1 for record in index.municipalities() if not record["canton"])
+    log.info("%d Swiss municipalities (%d without canton); %d of %d points outside all of them",
+             len(index), without_canton, missing, len(features))
 
 
 def write_snapshot(
-    features: list[dict[str, Any]], path: Path, metadata: dict[str, str | None] | None = None
+    features: list[dict[str, Any]], path: Path, metadata: dict[str, Any] | None = None
 ) -> None:
     """Write features as a gzipped GeoJSON FeatureCollection.
 
-    The dates (osm_base, fetched_at) go into a top-level "metadata" member, which GeoJSON
+    The dates (osm_base, fetched_at) and the municipality list go into a top-level "metadata" member, which GeoJSON
     allows as a foreign member and the loader copies into MongoDB.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     collection = {
         "type": "FeatureCollection",
-        "metadata": metadata or {"osm_base": None, "fetched_at": None},
+        "metadata": metadata or {"osm_base": None, "fetched_at": None, "municipalities": []},
         "features": features,
     }
     with gzip.open(path, "wt", encoding="utf-8") as out:

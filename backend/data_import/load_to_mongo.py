@@ -84,6 +84,7 @@ def feature_to_document(feature: dict[str, Any], load_id: int) -> dict[str, Any]
         "name": props.get("name"),
         "canton": props.get("canton"),
         "municipality": props.get("municipality"),
+        "municipality_bfs": props.get("municipality_bfs"),
         "location": {"type": "Point", "coordinates": coordinates},
         "tags": props.get("tags", {}),
         "schema_version": SCHEMA_VERSION,
@@ -99,6 +100,7 @@ def create_indexes(collection) -> None:
     collection.create_index([("category", ASCENDING)])
     collection.create_index([("canton", ASCENDING), ("amenity", ASCENDING)])
     collection.create_index([("municipality", ASCENDING), ("amenity", ASCENDING)])
+    collection.create_index([("municipality_bfs", ASCENDING), ("category", ASCENDING)])
 
 
 def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -> dict[str, int]:
@@ -160,6 +162,8 @@ def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -
         # $ne also matches documents without load_id, i.e. data from the old loaders.
         pruned = collection.delete_many({"load_id": {"$ne": load_id}}).deleted_count
 
+        municipalities = load_municipalities(client[db_name], metadata.get("municipalities"), load_id)
+
         # One document describing the current data, shown as "Datenstand" on /statistik.
         client[db_name].meta.replace_one(
             {"_id": "amenities"},
@@ -180,9 +184,9 @@ def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -
     log.info(
         "Loaded %d documents (%d new, %d updated), pruned %d stale. "
         "Skipped %d total (%d invalid coordinates, %d outside Switzerland); "
-        "%d without canton. Storage: %.1f MB.",
+        "%d without canton. %d municipalities. Storage: %.1f MB.",
         len(documents), upserted, modified, pruned, skipped, invalid_coordinates,
-        outside_switzerland, missing_canton, size_mb,
+        outside_switzerland, missing_canton, municipalities, size_mb,
     )
     return {
         "loaded": len(documents),
@@ -193,7 +197,32 @@ def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -
         "invalid_coordinates": invalid_coordinates,
         "outside_switzerland": outside_switzerland,
         "missing_canton": missing_canton,
+        "municipalities": municipalities,
     }
+
+
+def load_municipalities(db, municipalities: list[dict[str, Any]] | None, load_id: int) -> int:
+    """Replace the municipalities collection (_id = BFS number) with the snapshot's list.
+
+    Snapshots without a list (written before it existed) leave the collection alone,
+    so an old snapshot never wipes it.
+    """
+    if not municipalities:
+        return 0
+    collection = db.municipalities
+    collection.bulk_write(
+        [
+            ReplaceOne(
+                {"_id": m["bfs"]},
+                {"name": m["name"], "canton": m.get("canton"), "load_id": load_id},
+                upsert=True,
+            )
+            for m in municipalities
+        ],
+        ordered=False,
+    )
+    collection.delete_many({"load_id": {"$ne": load_id}})
+    return len(municipalities)
 
 
 def main() -> None:

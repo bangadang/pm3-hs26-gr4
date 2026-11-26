@@ -111,6 +111,7 @@ def _clean_db(request) -> Iterator[None]:
         db = request.getfixturevalue("_app").db
         db.amenities.delete_many({})
         db.meta.delete_many({})
+        db.municipalities.delete_many({})
 
 
 @pytest.fixture
@@ -125,6 +126,7 @@ def seed_amenities(db) -> list[dict]:
             "name": "Zurich Fountain",
             "canton": "ZH",
             "municipality": "Zürich",
+            "municipality_bfs": 261,
             "location": {"type": "Point", "coordinates": [8.5417, 47.3769]},
             "tags": {"wheelchair": "yes"},
         },
@@ -136,6 +138,7 @@ def seed_amenities(db) -> list[dict]:
             "name": "Bern Fountain",
             "canton": "BE",
             "municipality": "Bern",
+            "municipality_bfs": 351,
             "location": {"type": "Point", "coordinates": [7.4474, 46.9480]},
         },
         {
@@ -155,6 +158,7 @@ def seed_amenities(db) -> list[dict]:
             "name": "Zurich Restaurant",
             "canton": "ZH",
             "municipality": "Zürich",
+            "municipality_bfs": 261,
             "location": {"type": "Point", "coordinates": [8.5500, 47.3800]},
             "tags": {"wheelchair": "no"},
         },

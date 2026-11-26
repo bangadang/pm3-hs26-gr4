@@ -45,6 +45,15 @@ def by_municipality() -> Response | tuple[dict[str, str], int]:
     return jsonify(amenity_service.top_municipalities(current_app.db, amenity_type, int(limit)))
 
 
+@stats_bp.get("/municipalities-without-water")
+def municipalities_without_water() -> Response | tuple[dict[str, str], int]:
+    """Return how many municipalities have no drinking-water point, and the top ones by fallback places."""
+    limit = request.args.get("limit", "10")
+    if not limit.isdigit() or not 1 <= int(limit) <= MAX_MUNICIPALITIES:
+        return {"error": f"limit must be between 1 and {MAX_MUNICIPALITIES}"}, 400
+    return jsonify(amenity_service.municipalities_without_water(current_app.db, int(limit)))
+
+
 @stats_bp.get("/by-amenity")
 def by_amenity() -> Response | tuple[dict[str, str], int]:
     """Return amenity counts grouped by type, optionally filtered by canton."""

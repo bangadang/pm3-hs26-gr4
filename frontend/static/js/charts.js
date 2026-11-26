@@ -1,11 +1,12 @@
-// Chart.js bar chart: one value per canton.
-let cantonChart;
+// Chart.js bar charts: one value per canton.
+const charts = {};
 
-function renderCantonChart(items, label, formatValue = formatCount) {
-  if (cantonChart) {
-    cantonChart.destroy();
+// items: [{ canton, value }]; afterLabel(canton) may return extra tooltip lines.
+function renderBarChart(canvasId, items, label, formatValue = formatCount, afterLabel = null) {
+  if (charts[canvasId]) {
+    charts[canvasId].destroy();
   }
-  cantonChart = new Chart(document.getElementById("canton-chart"), {
+  charts[canvasId] = new Chart(document.getElementById(canvasId), {
     type: "bar",
     data: {
       labels: items.map((item) => item.canton),
@@ -16,7 +17,12 @@ function renderCantonChart(items, label, formatValue = formatCount) {
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        tooltip: { callbacks: { label: (context) => `${label}: ${formatValue(context.parsed.y)}` } }
+        tooltip: {
+          callbacks: {
+            label: (context) => `${label}: ${formatValue(context.parsed.y)}`,
+            afterLabel: (context) => (afterLabel ? afterLabel(items[context.dataIndex].canton) : [])
+          }
+        }
       },
       scales: {
         x: { grid: { display: false } },
@@ -24,4 +30,8 @@ function renderCantonChart(items, label, formatValue = formatCount) {
       }
     }
   });
+}
+
+function renderCantonChart(items, label, formatValue, afterLabel) {
+  renderBarChart("canton-chart", items, label, formatValue, afterLabel);
 }
