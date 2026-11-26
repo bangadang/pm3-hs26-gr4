@@ -132,3 +132,8 @@ def test_count_by_canton_filters_by_amenity_type(db, seed_amenities):
     counts = {r["canton"]: r["count"] for r in results}
     assert counts == {"ZH": 1, "BE": 1, "GE": 1}
     assert "restaurant" not in {r.get("amenity") for r in results}
+
+
+def test_every_canton_has_area_and_population():
+    assert set(amenity_service.CANTON_POPULATION) == set(amenity_service.CANTON_AREAS_KM2)
+    assert len(amenity_service.CANTON_POPULATION) == 26

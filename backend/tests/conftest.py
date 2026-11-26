@@ -108,7 +108,9 @@ def _clean_db(request) -> Iterator[None]:
     """Truncate the amenities collection between tests that use the DB."""
     yield
     if "_app" in request.fixturenames or "app" in request.fixturenames:
-        request.getfixturevalue("_app").db.amenities.delete_many({})
+        db = request.getfixturevalue("_app").db
+        db.amenities.delete_many({})
+        db.meta.delete_many({})
 
 
 @pytest.fixture
@@ -122,7 +124,9 @@ def seed_amenities(db) -> list[dict]:
             "category": "main",
             "name": "Zurich Fountain",
             "canton": "ZH",
+            "municipality": "Zürich",
             "location": {"type": "Point", "coordinates": [8.5417, 47.3769]},
+            "tags": {"wheelchair": "yes"},
         },
         {
             "osm_id": 2,
@@ -131,6 +135,7 @@ def seed_amenities(db) -> list[dict]:
             "category": "main",
             "name": "Bern Fountain",
             "canton": "BE",
+            "municipality": "Bern",
             "location": {"type": "Point", "coordinates": [7.4474, 46.9480]},
         },
         {
@@ -149,7 +154,9 @@ def seed_amenities(db) -> list[dict]:
             "category": "fallback",
             "name": "Zurich Restaurant",
             "canton": "ZH",
+            "municipality": "Zürich",
             "location": {"type": "Point", "coordinates": [8.5500, 47.3800]},
+            "tags": {"wheelchair": "no"},
         },
     ]
     db.amenities.insert_many(docs)

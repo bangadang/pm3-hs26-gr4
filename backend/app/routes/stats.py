@@ -5,6 +5,8 @@ from app.validation import is_safe_identifier
 
 stats_bp = Blueprint("stats", __name__)
 
+MAX_MUNICIPALITIES = 50
+
 
 @stats_bp.get("")
 def grouped_stats() -> Response | tuple[dict[str, str], int]:
@@ -14,6 +16,33 @@ def grouped_stats() -> Response | tuple[dict[str, str], int]:
         return {"error": "group_by must be canton"}, 400
 
     return jsonify(amenity_service.stats_by_canton(current_app.db))
+
+
+@stats_bp.get("/meta")
+def meta() -> Response:
+    """Return the OSM data date and the time of the last import."""
+    return jsonify(amenity_service.import_info(current_app.db))
+
+
+@stats_bp.get("/completeness")
+def completeness() -> Response | tuple[dict[str, str], int]:
+    """Return how many points have each reported OSM tag, optionally for one type."""
+    amenity_type = request.args.get("type")
+    if not is_safe_identifier(amenity_type):
+        return {"error": "type must be a short alphanumeric identifier"}, 400
+    return jsonify(amenity_service.tag_completeness(current_app.db, amenity_type))
+
+
+@stats_bp.get("/by-municipality")
+def by_municipality() -> Response | tuple[dict[str, str], int]:
+    """Return the municipalities with the most points, optionally for one type."""
+    amenity_type = request.args.get("type")
+    if not is_safe_identifier(amenity_type):
+        return {"error": "type must be a short alphanumeric identifier"}, 400
+    limit = request.args.get("limit", "10")
+    if not limit.isdigit() or not 1 <= int(limit) <= MAX_MUNICIPALITIES:
+        return {"error": f"limit must be between 1 and {MAX_MUNICIPALITIES}"}, 400
+    return jsonify(amenity_service.top_municipalities(current_app.db, amenity_type, int(limit)))
 
 
 @stats_bp.get("/by-amenity")

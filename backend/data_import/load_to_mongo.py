@@ -14,6 +14,7 @@ import math
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -31,12 +32,17 @@ SCHEMA_VERSION = 1
 SWITZERLAND_BOUNDS = (5.9, 45.7, 10.6, 47.9)
 
 
-def read_features(path: Path | str) -> list[dict[str, Any]]:
-    """Read features from a .geojson or .geojson.gz FeatureCollection."""
+def read_collection(path: Path | str) -> dict[str, Any]:
+    """Read a .geojson or .geojson.gz FeatureCollection."""
     path = Path(path)
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8") as source:
-        return json.load(source).get("features", [])
+        return json.load(source)
+
+
+def read_features(path: Path | str) -> list[dict[str, Any]]:
+    """Read features from a .geojson or .geojson.gz FeatureCollection."""
+    return read_collection(path).get("features", [])
 
 
 def _valid_coordinates(coordinates: Any) -> bool:
@@ -77,6 +83,7 @@ def feature_to_document(feature: dict[str, Any], load_id: int) -> dict[str, Any]
         "category": props.get("category"),
         "name": props.get("name"),
         "canton": props.get("canton"),
+        "municipality": props.get("municipality"),
         "location": {"type": "Point", "coordinates": coordinates},
         "tags": props.get("tags", {}),
         "schema_version": SCHEMA_VERSION,
@@ -91,12 +98,16 @@ def create_indexes(collection) -> None:
     collection.create_index([("amenity", ASCENDING)])
     collection.create_index([("category", ASCENDING)])
     collection.create_index([("canton", ASCENDING), ("amenity", ASCENDING)])
+    collection.create_index([("municipality", ASCENDING), ("amenity", ASCENDING)])
 
 
 def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -> dict[str, int]:
     """Upsert the snapshot into the amenities collection and prune stale documents."""
     load_id = time.time_ns()
-    features = read_features(path)
+    collection_data = read_collection(path)
+    features = collection_data.get("features", [])
+    # Snapshots written before the metadata member existed have no dates.
+    metadata = collection_data.get("metadata") or {}
     documents: list[dict[str, Any]] = []
     invalid_coordinates = outside_switzerland = missing_canton = skipped = 0
     for feature in features:
@@ -148,6 +159,17 @@ def load(path: Path | str, uri: str = MONGO_URI, db_name: str = MONGO_DB_NAME) -
 
         # $ne also matches documents without load_id, i.e. data from the old loaders.
         pruned = collection.delete_many({"load_id": {"$ne": load_id}}).deleted_count
+
+        # One document describing the current data, shown as "Datenstand" on /statistik.
+        client[db_name].meta.replace_one(
+            {"_id": "amenities"},
+            {
+                "osm_base": metadata.get("osm_base"),
+                "fetched_at": metadata.get("fetched_at"),
+                "loaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            },
+            upsert=True,
+        )
 
         size_mb = 0.0
         try:

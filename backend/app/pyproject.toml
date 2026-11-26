@@ -17,6 +17,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0,<9",
+    "shapely>=2,<3",
     "testcontainers[mongodb]>=4,<5",
 ]
 

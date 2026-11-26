@@ -30,7 +30,7 @@ The app reads MongoDB only. Data comes from a committed snapshot, `data/amenitie
 The loader upserts by (OSM type, id) and then deletes documents whose `load_id` differs from the current run, so re-running is safe and removed OSM objects disappear.
 
 ## Refresh the snapshot
-1. `uv run --project backend/app python -m backend.data_import.fetch_osm` (one request per canton and amenity type, 182 in total; finished ones are cached in `data/.fetch_cache/`, so run it again after a failure).
+1. `uv run --project backend/app python -m backend.data_import.fetch_osm` (one request per canton and amenity type plus one per canton for the municipality boundaries, 208 in total; finished ones are cached in `data/.fetch_cache/`, so run it again after a failure).
 2. Check the log: all 26 cantons, counts per type, file size. The snapshot is only written when every query succeeded.
 3. Commit `data/amenities.geojson.gz` in a PR, then reload local and Atlas as above.
 
