@@ -43,7 +43,8 @@ const TAG_LABELS = {
   seasonal: "Saisonal",
   operator: "Betreiber",
   website: "Website",
-  "addr:street": "Adresse"
+  "addr:street": "Adresse",
+  drinking_water: "Trinkbarkeit"
 };
 const MAIN_TAGS = ["name", "bottle", "fountain", "wheelchair", "fee", "access", "seasonal", "operator"];
 const FALLBACK_TAGS = ["name", "opening_hours", "wheelchair", "website", "addr:street", "operator"];
@@ -58,6 +59,21 @@ const COMPLETENESS_TAGS_BY_TYPE = {
   supermarket: FALLBACK_TAGS
 };
 const TOP_MUNICIPALITIES = 10;
+
+// Tags shown under "Was die Attribute aussagen" per selected type.
+const MAIN_VALUE_TAGS = ["drinking_water", "bottle", "fee", "access", "seasonal", "wheelchair", "fountain"];
+const FALLBACK_VALUE_TAGS = ["wheelchair", "access"];
+const VALUE_TAGS_BY_TYPE = {
+  all: FALLBACK_VALUE_TAGS,
+  drinking_water: MAIN_VALUE_TAGS,
+  water_point: MAIN_VALUE_TAGS,
+  restaurant: FALLBACK_VALUE_TAGS,
+  cafe: FALLBACK_VALUE_TAGS,
+  bar: FALLBACK_VALUE_TAGS,
+  pub: FALLBACK_VALUE_TAGS,
+  supermarket: FALLBACK_VALUE_TAGS
+};
+const UNUSUAL_SHOWN = 12;
 
 const REFERENCE_RANK_LABELS = { absolute: "absolut", population: "pro 10 000 Einw.", area: "pro 100 km²" };
 
@@ -194,7 +210,8 @@ function loadDetails(amenity) {
     const query = typeQuery(amenity);
     detailCache[amenity] = Promise.all([
       getJson(`/api/stats/completeness?${query}`),
-      getJson(`/api/stats/by-municipality?limit=${TOP_MUNICIPALITIES}&${query}`)
+      getJson(`/api/stats/by-municipality?limit=${TOP_MUNICIPALITIES}&${query}`),
+      getJson(`/api/stats/tag-values?${query}`)
     ]).catch((error) => {
       delete detailCache[amenity];
       throw error;
@@ -226,12 +243,13 @@ function renderMunicipalities(items, amenity) {
 
 async function renderDetails() {
   const amenity = statsState.amenity;
-  const [completeness, municipalities] = await loadDetails(amenity);
+  const [completeness, municipalities, values] = await loadDetails(amenity);
   if (amenity !== statsState.amenity) {
     return; // the user switched type while this was loading
   }
   renderCompleteness(completeness, amenity);
   renderMunicipalities(municipalities, amenity);
+  renderTagValues(values, amenity);
 }
 
 function bindStatsControls() {
@@ -247,6 +265,94 @@ function bindStatsControls() {
     renderStats();
   });
   $("#stats-category, #stats-reference button").prop("disabled", false);
+}
+
+// One stacked bar per tag: value classes, unusual values and "no value" add up to 100 %.
+function stackedRow(label, segments, total) {
+  const row = element("li", "stack-row");
+  row.appendChild(element("span", "stack-label", label));
+  const track = element("span", "stack-track");
+  track.setAttribute("aria-hidden", "true");
+  const legend = element("span", "stack-legend");
+  segments.forEach((segment, index) => {
+    if (!segment.count) {
+      return;
+    }
+    const share = segment.count / total;
+    const part = element("span", `stack-seg tone-${segment.tone}`);
+    const item = element("span", `legend-item tone-${segment.tone}`, `${segment.label} ${PERCENT_FORMAT.format(share * 100)} %`);
+    part.style.width = `${share * 100}%`;
+    if (segment.tone === "neutral") {
+      // Distribution values (fountain types) share one colour in fading shades.
+      const shade = String(1 - index * 0.15);
+      part.style.opacity = shade;
+      item.style.setProperty("--swatch-opacity", shade);
+    }
+    part.title = `${segment.label}: ${PERCENT_FORMAT.format(share * 100)} %`;
+    track.appendChild(part);
+    legend.appendChild(item);
+  });
+  row.append(track, legend);
+  return row;
+}
+
+function renderTagValues(data, amenity) {
+  const list = $("#values-list").empty();
+  $("#values-note").text(`Anteil von ${formatCount(data.total)} ${STATS_TYPE_LABELS[amenity] || amenity}`);
+  if (!data.total) {
+    return;
+  }
+  (VALUE_TAGS_BY_TYPE[amenity] || VALUE_TAGS_BY_TYPE.all).forEach((tag) => {
+    const info = data.tags[tag];
+    if (!info) {
+      return;
+    }
+    const segments = [
+      ...info.classes,
+      { label: "andere Werte", tone: "other", count: info.other },
+      { label: "keine Angabe", tone: "missing", count: info.missing }
+    ];
+    list.append(stackedRow(TAG_LABELS[tag] || tag, segments, data.total));
+  });
+}
+
+function percentOf(part, total) {
+  return total ? `${PERCENT_FORMAT.format((part / total) * 100)} %` : "–";
+}
+
+// Opens the point on our map (app.js handles ?focus=).
+function mapLink(item) {
+  const link = element("a", null, item.name || "ohne Namen");
+  link.href = `/?focus=${encodeURIComponent(item.osm_type)}/${encodeURIComponent(item.osm_id)}`;
+  return link;
+}
+
+function renderDataQuality(data) {
+  $("#dq-named").text(percentOf(data.named, data.total));
+  $("#dq-described").text(percentOf(data.described, data.total));
+  $("#dq-not-drinkable").text(formatCount(data.not_drinkable));
+  $("#dq-not-public").text(formatCount(data.not_public));
+
+  const unusual = $("#dq-unusual").empty();
+  data.unusual_values.slice(0, UNUSUAL_SHOWN).forEach((item) => {
+    const row = element("li", "unusual-row");
+    row.append(element("code", null, `${item.tag}=${item.value}`), element("span", "bar-row-value", `${formatCount(item.count)}×`));
+    unusual.append(row);
+  });
+  $("#dq-unusual-empty").prop("hidden", data.unusual_values.length > 0);
+
+  $("#dq-list-summary").text(`${formatCount(data.not_drinkable_items.length)} Trinkwasserstellen, die laut OSM nicht trinkbar sind`);
+  const list = $("#dq-not-drinkable-list").empty();
+  data.not_drinkable_items.forEach((item) => {
+    const row = element("li", "dq-item");
+    const place = [item.municipality, item.canton].filter(Boolean).join(", ");
+    row.append(mapLink(item), element("small", null, ` ${place} · drinking_water=${item.value}`));
+    list.append(row);
+  });
+}
+
+function loadDataQuality() {
+  return getJson("/api/stats/data-quality").then(renderDataQuality).catch((error) => console.error(error));
 }
 
 // Fallback places per drinking-water point: independent of the Kategorie filter.
@@ -333,4 +439,5 @@ $(function () {
   loadStats().catch(showLoadError);
   loadImportInfo();
   loadWithoutWater();
+  loadDataQuality();
 });

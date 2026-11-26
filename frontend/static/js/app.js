@@ -139,6 +139,31 @@ function onFiltersChanged({ cantonChanged }) {
   }
 }
 
+// ?focus=node/123 (e.g. from the statistics page) opens that point on the map.
+const FOCUS_PATTERN = /^(node|way|relation)\/\d+$/;
+
+function focusFromUrl() {
+  const focus = new URLSearchParams(window.location.search).get("focus") || "";
+  return FOCUS_PATTERN.test(focus) ? focus : null;
+}
+
+function focusPoint(key) {
+  const marker = markerIndex.get(key);
+  if (!marker) {
+    setStatus("Der verlinkte Punkt ist nicht mehr in den Daten.", true);
+    return;
+  }
+  map.fire("showmap");
+  const layer = categoryLayers[marker.feature.properties.category];
+  if (map.hasLayer(layer) && layer.hasLayer(marker)) {
+    layer.zoomToShowLayer(marker, () => marker.openPopup());
+  } else {
+    // Hidden by a filter (e.g. ?canton=): show it on its own.
+    map.setView(marker.getLatLng(), 18);
+    marker.addTo(map).openPopup();
+  }
+}
+
 async function loadCategoryCounts() {
   renderCategoryCounts(await getJson("/api/stats?group_by=canton"));
 }
@@ -152,10 +177,11 @@ $(function () {
   initSearch();
   // A canton link must not be pulled away to the user's position.
   const cantonFromLink = filters.canton !== "";
+  const focus = focusFromUrl();
   initNearby(selectedCategories(), activeFilterNames());
   initLocateButton((latlng, force) => loadNearby(latlng, force), {
     earlyLocation: window.earlyLocation,
-    centerOnEarlyLocation: !cantonFromLink
+    centerOnEarlyLocation: !cantonFromLink && !focus
   });
   map.on("moveend", () => loadFallbackInView().catch(showLoadError));
   map.on("popupopen", () => { state.popupOpen = true; });
@@ -168,7 +194,9 @@ $(function () {
   });
   loadMainPoints()
     .then(() => {
-      if (cantonFromLink) {
+      if (focus) {
+        focusPoint(focus);
+      } else if (cantonFromLink) {
         zoomToCanton();
       }
     })

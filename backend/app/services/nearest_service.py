@@ -6,6 +6,7 @@ from typing import Any
 from pymongo.database import Database
 
 from app.services.amenity_service import to_geojson
+from app.services.tag_values import NOT_DRINKABLE_VALUES, NOT_PUBLIC_VALUES
 
 MAX_RESULTS = 10
 
@@ -27,12 +28,10 @@ FILTERS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
 # Never suggested as "nearest": points OSM marks as not drinkable (drinking water
 # only; a restaurant's drinking_water tag says nothing about its tap) or as not
 # open to the public. They stay on the map, where the popup explains why.
-NOT_DRINKABLE = ("no", "legal:no", "legal=no", "untreated")
-NOT_PUBLIC = ("private", "no")
 EXCLUSIONS: dict[str, dict[str, Any]] = {
-    "main": {"tags.drinking_water": {"$nin": list(NOT_DRINKABLE)},
-             "tags.access": {"$nin": list(NOT_PUBLIC)}},
-    "fallback": {"tags.access": {"$nin": list(NOT_PUBLIC)}},
+    "main": {"tags.drinking_water": {"$nin": NOT_DRINKABLE_VALUES},
+             "tags.access": {"$nin": NOT_PUBLIC_VALUES}},
+    "fallback": {"tags.access": {"$nin": NOT_PUBLIC_VALUES}},
 }
 
 

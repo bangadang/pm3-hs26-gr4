@@ -67,6 +67,8 @@ def test_statistik_has_the_elements_the_scripts_need(client):
         "coverage-list", "coverage-note", "cities-heading", "cities-list", "cities-empty",
         "canton-insights", "fallback-chart", "region-summary", "kpi-without-water",
         "kpi-without-water-share", "without-water-list", "without-water-empty",
+        "values-list", "values-note", "dq-named", "dq-described", "dq-not-drinkable",
+        "dq-not-public", "dq-unusual", "dq-not-drinkable-list",
     ):
         assert f'id="{element_id}"' in html
     for reference in ("absolute", "population", "area"):
