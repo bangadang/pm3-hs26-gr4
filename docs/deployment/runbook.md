@@ -25,7 +25,7 @@ The app reads MongoDB only. Data comes from a committed snapshot, `data/amenitie
 1. Check the target first (host and database name only, no password) and the current document count.
 2. Back up before changing existing data: `mongodump --uri "<atlas uri>" --db osm --out backup-$(date +%F)`. Atlas M0 has no managed backups; the committed snapshot is the recovery path, because re-running the loader rebuilds the collection.
 3. Load: `MONGO_DB_NAME=osm uv run --project backend/app --env-file backend/app/.env.local python -m backend.data_import.load_to_mongo`
-4. Verify: counts per category and amenity, the indexes (`location_2dsphere`, `amenity_1`, `category_1`, `canton_1_amenity_1`, `type_1_osm_id_1`), storage far below the 512 MB limit (the loader logs it), then `/api/stats/by-amenity` on the live site.
+4. Verify: counts per category and amenity, the indexes (`location_2dsphere`, `amenity_1`, `category_1`, `canton_1_amenity_1`, `municipality_1_amenity_1`, `type_1_osm_id_1`), the `meta` document (`db.meta.find_one({"_id": "amenities"})` has `fetched_at` and `loaded_at`), storage far below the 512 MB limit (the loader logs it), then `/api/stats/by-amenity` on the live site.
 
 The loader upserts by (OSM type, id) and then deletes documents whose `load_id` differs from the current run, so re-running is safe and removed OSM objects disappear.
 
