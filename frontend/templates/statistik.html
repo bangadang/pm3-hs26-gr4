@@ -53,6 +53,10 @@
         <span class="kpi-value" id="kpi-wheelchair">– %</span>
       </div>
       <div class="card kpi">
+        <span class="kpi-label">Gemeinden ohne Trinkwasserstelle <span class="kpi-note">unabhängig vom Filter</span></span>
+        <span class="kpi-value"><span id="kpi-without-water">–</span><span class="kpi-unit" id="kpi-without-water-share"></span></span>
+      </div>
+      <div class="card kpi">
         <span class="kpi-label" id="kpi-date-label">Datenstand (OSM)</span>
         <span class="kpi-value" id="kpi-date">–</span>
       </div>
@@ -66,6 +70,19 @@
       <div class="chart-box">
         <canvas id="canton-chart" aria-label="Anzahl Trinkwasserstellen pro Kanton" role="img"></canvas>
       </div>
+      <p class="card-note insights" id="canton-insights"></p>
+    </section>
+
+    <section class="card chart-card" aria-labelledby="fallback-heading">
+      <div class="card-head">
+        <h2 id="fallback-heading">Ausweichorte pro Trinkwasserstelle</h2>
+        <p class="card-note">Restaurants, Cafés, Bars, Pubs und Supermärkte je Trinkwasserstelle · unabhängig vom Filter</p>
+      </div>
+      <dl class="region-summary" id="region-summary"></dl>
+      <div class="chart-box">
+        <canvas id="fallback-chart" aria-label="Ausweichorte pro Trinkwasserstelle pro Kanton" role="img"></canvas>
+      </div>
+      <p class="card-note">Sprachregionen nach Mehrheitssprache des Kantons (FR und VS zur Romandie, BE und GR zur Deutschschweiz). Die Werte spiegeln auch, wie vollständig Brunnen in OSM erfasst sind.</p>
     </section>
 
     <div class="two-columns">
@@ -76,6 +93,13 @@
         </div>
         <ul class="bar-list" id="coverage-list"></ul>
       </section>
+      <section class="card" aria-labelledby="values-heading">
+        <div class="card-head">
+          <h2 id="values-heading">Was die Attribute aussagen</h2>
+          <p class="card-note" id="values-note"></p>
+        </div>
+        <ul class="stack-list" id="values-list"></ul>
+      </section>
       <section class="card" aria-labelledby="cities-heading">
         <div class="card-head">
           <h2 id="cities-heading">Gemeinden mit den meisten Trinkwasserstellen</h2>
@@ -84,7 +108,44 @@
         <ol class="bar-list" id="cities-list"></ol>
         <p class="empty-hint" id="cities-empty" hidden>Für diesen Typ sind keine Gemeinden zugeordnet. Der Datenimport muss mit Gemeindegrenzen neu erstellt werden.</p>
       </section>
+      <section class="card" aria-labelledby="without-water-heading">
+        <div class="card-head">
+          <h2 id="without-water-heading">Gemeinden ohne Trinkwasserstelle mit den meisten Ausweichorten</h2>
+          <p class="card-note">Anzahl Ausweichorte · unabhängig vom Filter</p>
+        </div>
+        <ol class="bar-list" id="without-water-list"></ol>
+        <p class="empty-hint" id="without-water-empty" hidden>Noch keine Gemeindeliste importiert. Der Datenimport muss neu erstellt werden.</p>
+      </section>
     </div>
+
+    <section class="card" aria-labelledby="dq-heading">
+      <div class="card-head">
+        <h2 id="dq-heading">Datenqualität</h2>
+        <p class="card-note">Trinkwasserstellen und Wasserstellen · unabhängig vom Filter</p>
+      </div>
+      <dl class="dq-kpis">
+        <div class="region-item"><dt>Mit Namen</dt><dd id="dq-named">–</dd></div>
+        <div class="region-item"><dt>Mit Angaben ausser dem Namen</dt><dd id="dq-described">–</dd></div>
+        <div class="region-item"><dt>Laut OSM nicht trinkbar</dt><dd id="dq-not-drinkable">–</dd></div>
+        <div class="region-item"><dt>Nicht öffentlich</dt><dd id="dq-not-public">–</dd></div>
+      </dl>
+      <p class="card-note">Nicht trinkbare und nicht öffentliche Stellen bleiben auf der Karte, werden aber nie als nächste Trinkwasserstelle vorgeschlagen.</p>
+      <div class="two-columns">
+        <div>
+          <h3 class="dq-subheading">Unübliche Werte</h3>
+          <p class="card-note">Werte ausserhalb der dokumentierten und üblichen OSM-Werte, z. B. Tippfehler.</p>
+          <ul class="bar-list" id="dq-unusual"></ul>
+          <p class="empty-hint" id="dq-unusual-empty" hidden>Keine unüblichen Werte.</p>
+        </div>
+        <div>
+          <h3 class="dq-subheading">Nicht trinkbar</h3>
+          <details class="dq-details">
+            <summary id="dq-list-summary">Liste wird geladen…</summary>
+            <ul class="dq-list" id="dq-not-drinkable-list"></ul>
+          </details>
+        </div>
+      </div>
+    </section>
 
     <p class="attribution">
       Daten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, ODbL.

@@ -88,8 +88,11 @@ function popupFor(properties, latlng, routeStart) {
   head.appendChild(element("p", "poi-subtitle", `${typeLabel(properties.amenity)}${reference}`));
   box.appendChild(head);
 
-  if (tags.drinking_water === "no") {
+  if (["no", "legal:no", "legal=no", "untreated"].includes(tags.drinking_water)) {
     box.appendChild(element("p", "poi-warning", "Laut OSM kein Trinkwasser."));
+  }
+  if (["private", "no"].includes(tags.access)) {
+    box.appendChild(element("p", "poi-warning", "Laut OSM nicht öffentlich zugänglich."));
   }
 
   const known = POPUP_ROWS

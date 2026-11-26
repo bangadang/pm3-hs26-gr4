@@ -130,6 +130,29 @@ def test_load_records_osm_date_and_load_time(mongo_container, clean_db, tmp_path
 
 
 @pytest.mark.integration
+def test_load_replaces_the_municipality_list(mongo_container, clean_db, tmp_path):
+    import json
+
+    def snapshot(municipalities):
+        path = tmp_path / "snapshot.geojson"
+        path.write_text(json.dumps({"metadata": {"municipalities": municipalities},
+                                    "features": read_features(SAMPLE)}), encoding="utf-8")
+        return path
+
+    load(snapshot([{"bfs": 261, "name": "Zürich", "canton": "ZH"},
+                   {"bfs": 351, "name": "Bern", "canton": "BE"}]), mongo_container, clean_db)
+    result = load(snapshot([{"bfs": 261, "name": "Zürich", "canton": "ZH"}]), mongo_container, clean_db)
+    assert result["municipalities"] == 1
+    with MongoClient(mongo_container) as client:
+        assert [(m["_id"], m["canton"]) for m in client[clean_db].municipalities.find()] == [(261, "ZH")]
+
+    # A snapshot without a list leaves the collection alone.
+    load(SAMPLE, mongo_container, clean_db)
+    with MongoClient(mongo_container) as client:
+        assert client[clean_db].municipalities.count_documents({}) == 1
+
+
+@pytest.mark.integration
 def test_load_without_metadata_records_only_load_time(mongo_container, clean_db):
     load(SAMPLE, mongo_container, clean_db)
 

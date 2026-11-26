@@ -60,6 +60,9 @@ def test_fetch_all_keeps_the_oldest_dates(monkeypatch):
         lambda *args: {"osm_base": next(dates), "fetched_at": "2026-11-26T09:05:00+00:00", "elements": []},
     )
     monkeypatch.setattr(
+        fetch_osm, "cached_cantons", lambda: {"osm_base": None, "fetched_at": None, "elements": []}
+    )
+    monkeypatch.setattr(
         fetch_osm, "cached_boundaries",
         lambda canton: {"osm_base": None, "fetched_at": "2026-11-26T09:00:00+00:00", "elements": []},
     )
@@ -67,7 +70,11 @@ def test_fetch_all_keeps_the_oldest_dates(monkeypatch):
     features, failed, metadata = fetch_osm.fetch_all(["ZH", "BE"])
 
     assert (features, failed) == ([], [])
-    assert metadata == {"osm_base": "2026-10-11T19:00:00Z", "fetched_at": "2026-11-26T09:00:00+00:00"}
+    assert metadata == {
+        "osm_base": "2026-10-11T19:00:00Z",
+        "fetched_at": "2026-11-26T09:00:00+00:00",
+        "municipalities": [],
+    }
 
 
 def test_osm_date_rejects_replication_sequence_numbers():

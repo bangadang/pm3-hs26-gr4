@@ -1,6 +1,6 @@
 from flask import Blueprint, Response, current_app, jsonify, request
 
-from app.services import amenity_service
+from app.services import amenity_service, tag_values
 from app.validation import is_safe_identifier
 
 stats_bp = Blueprint("stats", __name__)
@@ -43,6 +43,30 @@ def by_municipality() -> Response | tuple[dict[str, str], int]:
     if not limit.isdigit() or not 1 <= int(limit) <= MAX_MUNICIPALITIES:
         return {"error": f"limit must be between 1 and {MAX_MUNICIPALITIES}"}, 400
     return jsonify(amenity_service.top_municipalities(current_app.db, amenity_type, int(limit)))
+
+
+@stats_bp.get("/municipalities-without-water")
+def municipalities_without_water() -> Response | tuple[dict[str, str], int]:
+    """Return how many municipalities have no drinking-water point, and the top ones by fallback places."""
+    limit = request.args.get("limit", "10")
+    if not limit.isdigit() or not 1 <= int(limit) <= MAX_MUNICIPALITIES:
+        return {"error": f"limit must be between 1 and {MAX_MUNICIPALITIES}"}, 400
+    return jsonify(amenity_service.municipalities_without_water(current_app.db, int(limit)))
+
+
+@stats_bp.get("/tag-values")
+def tag_value_classes() -> Response | tuple[dict[str, str], int]:
+    """Return what the main tags say (value classes, unusual, missing), optionally for one type."""
+    amenity_type = request.args.get("type")
+    if not is_safe_identifier(amenity_type):
+        return {"error": "type must be a short alphanumeric identifier"}, 400
+    return jsonify(tag_values.tag_value_classes(current_app.db, amenity_type))
+
+
+@stats_bp.get("/data-quality")
+def data_quality() -> Response:
+    """Return data-quality figures for drinking-water points."""
+    return jsonify(tag_values.data_quality(current_app.db))
 
 
 @stats_bp.get("/by-amenity")

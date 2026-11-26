@@ -192,6 +192,43 @@ def top_municipalities(
     ]
 
 
+def municipalities_without_water(db: Database, limit: int = 10) -> dict[str, Any]:
+    """Municipalities with no drinking-water point (category main), ranked by fallback places.
+
+    Uses the municipalities collection written by the loader; before an import
+    with municipality data it is empty and every count is 0.
+    """
+    counts: dict[int, dict[str, int]] = {}
+    pipeline = [
+        {"$match": {"municipality_bfs": {"$ne": None}}},
+        {"$group": {"_id": {"bfs": "$municipality_bfs", "category": "$category"},
+                    "count": {"$sum": 1}}},
+    ]
+    for row in db.amenities.aggregate(pipeline):
+        key = row["_id"]
+        counts.setdefault(key["bfs"], {})[key.get("category")] = row["count"]
+
+    by_canton: dict[str, dict[str, int]] = {}
+    without: list[dict[str, Any]] = []
+    for municipality in db.municipalities.find({}, {"name": 1, "canton": 1}):
+        found = counts.get(municipality["_id"], {})
+        canton = municipality.get("canton")
+        totals = by_canton.setdefault(canton, {"total": 0, "without_main": 0})
+        totals["total"] += 1
+        if not found.get("main"):
+            totals["without_main"] += 1
+            without.append({"municipality": municipality["name"], "canton": canton,
+                            "fallback": found.get("fallback", 0)})
+
+    without.sort(key=lambda item: (-item["fallback"], item["municipality"]))
+    return {
+        "total": sum(totals["total"] for totals in by_canton.values()),
+        "without_main": len(without),
+        "by_canton": by_canton,
+        "items": without[:limit],
+    }
+
+
 def import_info(db: Database) -> dict[str, Any]:
     """Return the OSM data date, the Overpass fetch date and the load time (each may be None)."""
     info = db.meta.find_one({"_id": "amenities"}, {"_id": 0}) or {}

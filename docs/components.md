@@ -21,15 +21,19 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 │   │   │   ├── pages.py         # GET /, GET /statistik, GET /health
 │   │   │   ├── amenities.py     # GET /api/amenities, /api/amenities/types
 │   │   │   ├── nearest.py       # GET /api/nearest
-│   │   │   └── stats.py         # GET /api/stats/by-amenity, /api/stats/by-canton
-│   │   └── services/amenity_service.py  # Queries, aggregations, GeoJSON conversion
+│   │   │   └── stats.py         # GET /api/stats and /api/stats/* (statistics page)
+│   │   └── services/
+│   │       ├── amenity_service.py   # Queries, aggregations, GeoJSON conversion, canton/municipality stats
+│   │       ├── nearest_service.py   # Nearest-point search, filters, exclusions
+│   │       └── tag_values.py        # Value classes per OSM tag, data-quality checks
 │   ├── data_import/
 │   │   ├── amenity_types.py     # Main/fallback types, classify(), tag whitelist
 │   │   ├── fetch_osm.py         # Overpass -> data/amenities.geojson.gz (rare refresh)
+│   │   ├── municipalities.py    # Municipality/canton boundaries, point -> municipality (shapely)
 │   │   └── load_to_mongo.py     # Snapshot -> MongoDB (upsert + prune, indexes)
 │   └── tests/                   # pytest + testcontainers (see backend/tests/README.md)
 ├── data/
-│   ├── amenities.geojson.gz     # Committed snapshot (45,035 features, all 26 cantons)
+│   ├── amenities.geojson.gz     # Committed snapshot (45,147 features, 2,114 municipalities)
 │   └── README.md
 ├── docs/                        # This documentation
 ├── frontend/
@@ -52,9 +56,9 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 |------|---------|
 | `base.html` | Shared layout: header (logo, navigation Karte/Statistik), skip link, fonts, jQuery and `common.js` |
 | `index.html` | Map page: search and location in the header, sidebar (categories, filters, nearby list), map, phone sheet and tab bar; requests the position in `<head>` (`window.earlyLocation`) |
-| `statistik.html` | Statistics page: KPI cards, canton chart, placeholders for the sections not built yet |
+| `statistik.html` | Statistics page: filters (type, reference size), KPI cards, canton chart with highlights, fallback ratio per canton and language region, attribute completeness and values, municipality rankings, data quality |
 | `common.js` | `getJson`, `formatCount`, `formatDistance`, `element()`/`listItem()` (DOM from text only), `showMessage()`, status line and load errors |
-| `app.js` | Wires the map page: loads all drinking-water points (paged, 5,000 per request), gastronomy & shops per visible area from zoom 12, category counts; status line and map hints |
+| `app.js` | Wires the map page: loads all drinking-water points (paged, 5,000 per request), gastronomy & shops per visible area from zoom 12, category counts; status line and map hints; `?focus=node/123` opens that point |
 | `map.js` | Leaflet map, one marker-cluster layer per category, drop markers and square markers with a symbol per fallback type, foldable legend, `markerIndex`, `applyFilters()` |
 | `popup.js` | Popup content (known tags only, address, route and OSM links), built from text nodes |
 | `filters.js` | Filter chips and canton select; same rules as `FILTERS` in `nearest_service.py`; canton in the URL |
@@ -63,7 +67,7 @@ Describes the code on `main`. See [architecture/architecture.md](architecture/ar
 | `search.js` | Place search with Nominatim (Switzerland, German, one request per second, on Enter) |
 | `sidebar.js` | Category checkboxes and counts |
 | `mobile.js` | Phone layout: map/list tabs, sheet with the nearest point, walking time |
-| `charts.js`, `stats.js` | Statistics page: Chart.js bar chart per canton and the total |
+| `charts.js`, `stats.js` | Statistics page: Chart.js bar charts, filter state, KPIs and all sections; everything except the per-type details is calculated in the browser from one `/api/stats?group_by=canton` request |
 | `style.css` | Design tokens from the mockup layout |
 
 No framework and no build step. Popups and lists are built with `textContent`, never from HTML strings, because names and tags are OSM user data.
@@ -76,14 +80,21 @@ No framework and no build step. Popups and lists are built with `textContent`, n
 
 | Blueprint | Route | Parameters | Purpose |
 |-----------|-------|-----------|---------|
-| `pages` | `GET /` | `canton` (optional, filters the map) | Render `index.html` (map) |
+| `pages` | `GET /` | `canton` (optional, filters the map), `focus` (optional, `node/123`: opens that point) | Render `index.html` (map) |
 | `pages` | `GET /statistik` | | Render `statistik.html` |
 | `pages` | `GET /health` | | `{"status": "ok"}`, or 503 `{"status": "degraded"}` when MongoDB does not answer a ping |
 | `amenities` | `GET /api/amenities` | `bbox=minLon,minLat,maxLon,maxLat`, `type`, `category` (`main` or `fallback`), `limit` (1-5000, default 2000), `skip` (>= 0) | GeoJSON `FeatureCollection` |
 | `amenities` | `GET /api/amenities/types` | | Sorted list of distinct `amenity` values |
 | `stats` | `GET /api/stats/by-amenity` | `canton` | `[{"amenity", "count"}]`, descending |
 | `stats` | `GET /api/stats/by-canton` | `type` | `[{"canton", "count"}]`, descending |
-| `nearest` | `GET /api/nearest` | `lat`, `lon` (required), `radius` in m (1-50000, default 2000), `category` (`main`, `fallback` or `all`), `filter` (repeatable: `bottle`, `wheelchair`, `year_round`, `free`) | GeoJSON `FeatureCollection` of up to 10 points, nearest first, `properties.distance_m`. Without `category`: `main` points, or `fallback` points with top-level `"fallback": true` when none is in the radius. With `category`: exactly those points (`all` mixes both by distance), no automatic fallback |
+| `stats` | `GET /api/stats` | `group_by=canton` (required) | Per canton: `total`, `by_amenity`, `by_category`, `wheelchair_by_amenity`, `area_km2`, `population`, `main_per_km2` |
+| `stats` | `GET /api/stats/meta` | | `{"osm_base", "fetched_at", "loaded_at"}` (each may be `null`) |
+| `stats` | `GET /api/stats/completeness` | `type` | `{"total", "tags": {tag: count}}`: points that have each tag |
+| `stats` | `GET /api/stats/tag-values` | `type` | `{"total", "tags": {tag: {"classes": [{"key", "label", "tone", "count"}], "other", "missing"}}}` (value classes from `tag_values.VALUE_CLASSES`) |
+| `stats` | `GET /api/stats/by-municipality` | `type`, `limit` (1-50, default 10) | `[{"municipality", "canton", "count"}]`, descending |
+| `stats` | `GET /api/stats/municipalities-without-water` | `limit` (1-50, default 10) | `{"total", "without_main", "by_canton", "items": [{"municipality", "canton", "fallback"}]}` |
+| `stats` | `GET /api/stats/data-quality` | | Main points: `total`, `named`, `described`, `not_drinkable`, `not_public`, `not_drinkable_items`, `unusual_values` |
+| `nearest` | `GET /api/nearest` | `lat`, `lon` (required), `radius` in m (1-50000, default 2000), `category` (`main`, `fallback` or `all`), `filter` (repeatable: `bottle`, `wheelchair`, `year_round`, `free`) | GeoJSON `FeatureCollection` of up to 10 points, nearest first, `properties.distance_m`. Without `category`: `main` points, or `fallback` points with top-level `"fallback": true` when none is in the radius. With `category`: exactly those points (`all` mixes both by distance), no automatic fallback. Never returns points OSM marks as not drinkable or not public (`nearest_service.EXCLUSIONS`) |
 
 Invalid parameters answer `400` with `{"error": ...}`. `type` and `canton` must match `[A-Za-z0-9_-]{1,64}` (`validation.is_safe_identifier`). Unknown routes and unhandled exceptions also answer with JSON (`404`/`500`), registered in `create_app`.
 

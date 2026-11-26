@@ -65,6 +65,10 @@ def test_statistik_has_the_elements_the_scripts_need(client):
         "stats-category", "stats-reference", "canton-chart-heading", "kpi-total-label",
         "kpi-density", "kpi-wheelchair", "kpi-date", "kpi-date-label",
         "coverage-list", "coverage-note", "cities-heading", "cities-list", "cities-empty",
+        "canton-insights", "fallback-chart", "region-summary", "kpi-without-water",
+        "kpi-without-water-share", "without-water-list", "without-water-empty",
+        "values-list", "values-note", "dq-named", "dq-described", "dq-not-drinkable",
+        "dq-not-public", "dq-unusual", "dq-not-drinkable-list",
     ):
         assert f'id="{element_id}"' in html
     for reference in ("absolute", "population", "area"):
@@ -362,3 +366,43 @@ def test_stats_by_municipality_rejects_bad_limit(client):
         response = client.get(f"/api/stats/by-municipality?limit={limit}")
         assert response.status_code == 400
     assert client.get("/api/stats/by-municipality?type=has spaces").status_code == 400
+
+
+def test_municipalities_without_water_is_empty_before_an_import_with_municipalities(client, seed_amenities):
+    response = client.get("/api/stats/municipalities-without-water")
+
+    assert response.status_code == 200
+    assert response.json == {"total": 0, "without_main": 0, "by_canton": {}, "items": []}
+
+
+def test_municipalities_without_water_counts_and_ranks(client, seed_amenities, db):
+    db.municipalities.insert_many([
+        {"_id": 261, "name": "Zürich", "canton": "ZH"},   # drinking water + restaurant
+        {"_id": 351, "name": "Bern", "canton": "BE"},     # drinking water
+        {"_id": 230, "name": "Winterthur", "canton": "ZH"},
+        {"_id": 6621, "name": "Genève", "canton": "GE"},
+        {"_id": 999, "name": "Leer", "canton": "GE"},
+    ])
+    db.amenities.insert_many([
+        {"osm_id": 50 + i, "type": "node", "amenity": "cafe", "category": "fallback",
+         "canton": "ZH" if i < 2 else "GE", "municipality_bfs": 230 if i < 2 else 6621}
+        for i in range(3)
+    ])
+
+    data = client.get("/api/stats/municipalities-without-water?limit=2").json
+
+    assert (data["total"], data["without_main"]) == (5, 3)
+    assert data["by_canton"] == {
+        "ZH": {"total": 2, "without_main": 1},
+        "BE": {"total": 1, "without_main": 0},
+        "GE": {"total": 2, "without_main": 2},
+    }
+    assert data["items"] == [
+        {"municipality": "Winterthur", "canton": "ZH", "fallback": 2},
+        {"municipality": "Genève", "canton": "GE", "fallback": 1},
+    ]
+
+
+def test_municipalities_without_water_rejects_bad_limit(client):
+    for limit in ("0", "51", "x"):
+        assert client.get(f"/api/stats/municipalities-without-water?limit={limit}").status_code == 400

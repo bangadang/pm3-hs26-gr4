@@ -595,6 +595,36 @@ a.button-secondary:hover { color: var(--color-text); }
 .bar-track { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--color-accent-soft); overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 4px; background: var(--color-accent); }
 
+.insights { font-size: 14px; color: var(--color-text); }
+.kpi-note { display: block; font-size: 12px; }
+.region-summary { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.region-item { padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-surface-muted); }
+.region-item dt { font-size: 13px; color: var(--color-muted); }
+.region-item dd { margin: 2px 0 0; font-family: var(--font-display); font-size: 24px; font-weight: 700; }
+
+/* Stacked value bars ("Was die Attribute aussagen"). */
+.stack-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.stack-row { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.stack-label { font-weight: 600; }
+.stack-track { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: var(--color-surface-muted); }
+.stack-seg { height: 100%; }
+.stack-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--color-muted); }
+.legend-item::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; opacity: var(--swatch-opacity, 1); }
+.stack-seg.tone-positive, .legend-item.tone-positive::before,
+.stack-seg.tone-neutral, .legend-item.tone-neutral::before { background: var(--color-accent); }
+.stack-seg.tone-limited, .legend-item.tone-limited::before { background: var(--color-fallback); }
+.stack-seg.tone-negative, .legend-item.tone-negative::before { background: var(--color-error); }
+.stack-seg.tone-other, .legend-item.tone-other::before { background: var(--color-muted); }
+.stack-seg.tone-missing, .legend-item.tone-missing::before { background: var(--color-border-strong); }
+
+/* Data quality card. */
+.dq-kpis { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.dq-subheading { margin: 0 0 4px; font-size: 16px; }
+.unusual-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.dq-details summary { cursor: pointer; font-size: 14px; color: var(--color-accent); }
+.dq-list { margin: 8px 0 0; padding-left: 18px; max-height: 320px; overflow-y: auto; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.dq-list small { color: var(--color-muted); }
+
 .skip-link {
   position: absolute;
   left: 8px;
