@@ -247,3 +247,40 @@ def test_parse_nearest_args_defaults_radius():
 def test_parse_nearest_args_reports_missing_parameter():
     with pytest.raises(ValueError, match="lat is required"):
         parse_nearest_args({"lon": "8.5"})
+
+
+@pytest.mark.integration
+def test_nearest_never_suggests_undrinkable_or_private_points(db, client):
+    def tagged(osm_id, name, amenity, category, lon, **tags):
+        doc = _doc(osm_id, amenity, category, name, lon, 47.3779)
+        doc["tags"] = tags
+        return doc
+
+    db.amenities.insert_many([
+        tagged(30, "Not Drinkable", "drinking_water", "main", 8.5401, drinking_water="no"),
+        tagged(31, "Legal No", "drinking_water", "main", 8.5402, drinking_water="legal:no"),
+        tagged(32, "Untreated", "drinking_water", "main", 8.5403, drinking_water="untreated"),
+        tagged(33, "Private", "drinking_water", "main", 8.5404, access="private"),
+        tagged(34, "Drinkable", "drinking_water", "main", 8.5405, drinking_water="yes"),
+        tagged(40, "Canteen", "restaurant", "fallback", 8.5406, access="private"),
+        tagged(41, "Restaurant No Tap", "restaurant", "fallback", 8.5407, drinking_water="no"),
+    ])
+
+    response = client.get("/api/nearest", query_string={**ZURICH, "category": "all"})
+
+    # drinking_water=no only excludes fountains; access=private excludes both.
+    assert _names(response) == ["Drinkable", "Restaurant No Tap"]
+
+
+@pytest.mark.integration
+def test_nearest_falls_back_when_only_undrinkable_points_are_near(db, client):
+    db.amenities.insert_many([
+        {**_doc(50, "drinking_water", "main", "Not Drinkable", 8.5401, 47.3779),
+         "tags": {"drinking_water": "no"}},
+        _doc(51, "restaurant", "fallback", "Restaurant", 8.5402, 47.3779),
+    ])
+
+    response = client.get("/api/nearest", query_string=ZURICH)
+
+    assert response.json["fallback"] is True
+    assert _names(response) == ["Restaurant"]

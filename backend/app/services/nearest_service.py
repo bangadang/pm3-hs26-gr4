@@ -24,9 +24,21 @@ FILTERS: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
 }
 
 
+# Never suggested as "nearest": points OSM marks as not drinkable (drinking water
+# only; a restaurant's drinking_water tag says nothing about its tap) or as not
+# open to the public. They stay on the map, where the popup explains why.
+NOT_DRINKABLE = ("no", "legal:no", "legal=no", "untreated")
+NOT_PUBLIC = ("private", "no")
+EXCLUSIONS: dict[str, dict[str, Any]] = {
+    "main": {"tags.drinking_water": {"$nin": list(NOT_DRINKABLE)},
+             "tags.access": {"$nin": list(NOT_PUBLIC)}},
+    "fallback": {"tags.access": {"$nin": list(NOT_PUBLIC)}},
+}
+
+
 def _category_query(category: str, filters: Iterable[str]) -> dict[str, Any]:
     """Query for one category with the filters that apply to it."""
-    query: dict[str, Any] = {"category": category}
+    query: dict[str, Any] = {"category": category, **EXCLUSIONS[category]}
     for name in filters:
         condition, categories = FILTERS[name]
         if category in categories:
@@ -80,6 +92,7 @@ def find_nearest(
     the radius, `fallback` points are returned and the collection has
     `"fallback": true`. With `category` ("main", "fallback" or "all"): exactly
     those points, no automatic fallback. `filters` are names from FILTERS.
+    Points matching EXCLUSIONS (not drinkable, private) are never returned.
     """
     filters = tuple(filters)
     if category is not None:
