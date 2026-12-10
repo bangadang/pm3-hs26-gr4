@@ -49,4 +49,4 @@ The architecture follows the mandatory project requirements:
 
 ## 5. Current status
 
-The requirements above are unchanged. For what is implemented today (including the fallback amenities `bar`, `pub`, `cafe`, `restaurant`, `supermarket` and the nearest-point goal), see [quality_summary.md](quality_summary.md) and [architecture/plan.md](architecture/plan.md).
+The requirements above are unchanged and the MWS is complete. Beyond it, the app adds fallback amenities (`bar`, `pub`, `cafe`, `restaurant`, `supermarket`), a nearest-point search, the advanced filters from section 4 (bottle, wheelchair, year-round, free) and the statistical aggregations (per inhabitants and area, per municipality, tag completeness). Still open from section 4: more amenity types such as public toilets. See [quality_summary.md](quality_summary.md) and [architecture/plan.md](architecture/plan.md).

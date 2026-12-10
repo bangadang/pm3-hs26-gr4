@@ -8,15 +8,15 @@ Status of the original review findings, re-checked against `main`. The first rev
 |---|----------------|--------|----------|
 | 1 | Type hints | Mostly done | Annotations on routes, services, validation, extensions and `backend/data_import/*`. Missing on `create_app`, `get_config` and the nested error handlers in `backend/app/__init__.py` / `config.py`. No type checker runs in CI. |
 | 2 | Docstrings and comments | Done | Every public function in `backend/app` and `backend/data_import` has a docstring. |
-| 3 | Input validation and error handling (backend) | Done | `bbox` (four numbers), `limit` (1-5000), `skip` (>= 0), `type`/`canton` allow-list (`validation.py`); `400` with `{"error"}`; JSON `404` and `500` handlers in `create_app`. Covered by `backend/tests/test_routes.py`. |
+| 3 | Input validation and error handling (backend) | Done | `bbox` (four numbers), `limit` (1-5000; 1-50 for municipality lists), `skip` (>= 0), `type`/`canton` allow-list, `lat`/`lon`/`radius` ranges, `category` and `filter` choices (`validation.py`, routes); `400` with `{"error"}`; JSON `404` and `500` handlers in `create_app`. Covered by `backend/tests/test_routes.py` and `test_nearest.py`. |
 | 4 | Logging | Partly done | The loader and fetch script use `logging`; the app logs unhandled exceptions and failed health checks through `app.logger`. No request logging and no central log configuration. |
 | 5 | `/health` endpoint | Done | `routes/pages.py::health` pings MongoDB (200 / 503). Used by the container healthchecks and by Render (`healthCheckPath`). |
 | 6 | Environment variable validation | Partly done | `create_app` raises when `SECRET_KEY` is missing; `docker-compose.yml` has defaults for local use only. `MONGO_URI` is not validated at startup (an unreachable database shows up in `/health`). |
-| 7 | Test coverage | Done (no coverage metric) | 60 tests: unit tests plus integration tests against a MongoDB testcontainer (`backend/tests/`), run by CI. Coverage is not measured; the frontend has no tests. |
+| 7 | Test coverage | Done (no coverage metric) | 147 tests: unit tests plus integration tests against a MongoDB testcontainer (`backend/tests/`), run by CI. Coverage is not measured; the frontend has no tests. |
 | 8 | CSRF protection | Not applicable | The API is read-only (GET) and the app has no forms, sessions or authentication. Revisit if write endpoints are added. |
 | 9 | API documentation | Open | Routes and parameters are documented in `docs/components.md`; there is no OpenAPI/Swagger description. |
-| 10 | Frontend accessibility | Partly done | `<html lang="en">`, a labelled dropdown, a live status region (`role="status"`), `aria-label` on the map and the chart. No keyboard access to individual markers. |
-| 11 | Frontend error handling | Done (basic) | `app.js` catches failed requests and shows an error message in the status line. |
+| 10 | Frontend accessibility | Partly done | `<html lang="de-CH">`, a skip link to the main content, the current page marked in the navigation, labelled controls, live status regions (`role="status"`), `aria-label` on the map and the charts, keyboard-usable nearby list and search results. No keyboard access to individual markers; the charts have no table alternative. |
+| 11 | Frontend error handling | Done (basic) | `common.js` shows failed requests in the status line (`app.js`, `stats.js`); a failed location or place search shows a message instead of breaking the page. |
 
 ## Compliance checklist
 
@@ -36,14 +36,13 @@ Status of the original review findings, re-checked against `main`. The first rev
 
 ## Open items
 
-1. **Map volume.** The map loads the visible area (`bbox`) with at most 5,000 points; zoomed out over Switzerland there are more (15,217 main points). Cluster markers or thin the data server-side.
-2. **Frontend tests.** Only a template smoke test exists; the behaviour was checked in a headless browser by hand. Add a small browser test (for example Playwright) to CI.
-3. **API documentation.** Add an OpenAPI file or generate one; keep the routes table in `docs/components.md` in sync.
-4. **Type checking and logging configuration.** Add the missing annotations, run `mypy` or `pyright` in CI, and configure logging (format, level from the environment) once in `create_app`.
-5. **Startup validation of `MONGO_URI`/`MONGO_DB_NAME`** (fail early with a clear message).
-6. **Coverage measurement** (`pytest --cov`) and a frontend smoke test.
-7. **Accessibility pass** for keyboard access to markers and a text alternative for the chart.
+1. **Frontend tests.** Only template smoke tests exist; the behaviour was checked in a headless browser by hand. Add a small browser test (for example Playwright) to CI.
+2. **API documentation.** Add an OpenAPI file or generate one; keep the routes table in `docs/components.md` in sync.
+3. **Type checking and logging configuration.** Add the missing annotations, run `mypy` or `pyright` in CI, and configure logging (format, level from the environment) once in `create_app`.
+4. **Startup validation of `MONGO_URI`/`MONGO_DB_NAME`** (fail early with a clear message).
+5. **Coverage measurement** (`pytest --cov`).
+6. **Accessibility pass** for keyboard access to markers and a text alternative (table) for the charts.
 
 ## Verdict
 
-The backend, data loading and delivery pipeline meet the project's needs and are covered by tests and CI. The remaining work is the nearest-point feature, map clustering, and documentation and tooling polish.
+The backend, data loading, delivery pipeline and both pages meet the project's needs; the backend is covered by tests and CI. The remaining work is tooling and documentation polish (API description, type checking, coverage, browser tests) and the accessibility items above.

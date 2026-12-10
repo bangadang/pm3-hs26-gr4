@@ -98,14 +98,40 @@ No framework and no build step. Popups and lists are built with `textContent`, n
 
 Invalid parameters answer `400` with `{"error": ...}`. `type` and `canton` must match `[A-Za-z0-9_-]{1,64}` (`validation.is_safe_identifier`). Unknown routes and unhandled exceptions also answer with JSON (`404`/`500`), registered in `create_app`.
 
-#### Services (`services/amenity_service.py`)
+#### Services (`services/`)
+
+`amenity_service.py`
 
 | Function | Purpose |
 |----------|---------|
-| `find_amenities(db, bbox, amenity_type, limit, skip)` | `find` with optional `$geoWithin`/`$box` and `amenity` filter |
+| `find_amenities(db, bbox, amenity_type, limit, skip, category)` | `find` with optional `$geoWithin`/`$box`, `amenity` and `category` filters |
 | `to_geojson(amenities)` | `FeatureCollection`; drops documents without coordinates; hides `location`, `load_id` and `schema_version` from the properties |
 | `count_by_amenity(db, canton)` | Aggregation grouped by `amenity` |
 | `count_by_canton(db, amenity_type)` | Aggregation grouped by `canton` |
+| `stats_by_canton(db)` | Per canton: totals, breakdowns, `wheelchair` tags per type, area and population (`CANTON_AREAS_KM2`, `CANTON_POPULATION`), `main_per_km2` |
+| `tag_completeness(db, amenity_type)` | Points that have each tag of `COMPLETENESS_TAGS` |
+| `top_municipalities(db, amenity_type, limit)` | Municipalities (with canton) with the most points |
+| `municipalities_without_water(db, limit)` | Municipalities without a `main` point, per canton and ranked by fallback places |
+| `import_info(db)` | The `meta` document: `osm_base`, `fetched_at`, `loaded_at` |
+
+`nearest_service.py`
+
+| Item | Purpose |
+|------|---------|
+| `find_nearest(db, lat, lon, radius_m, category, filters)` | `$geoNear`, up to `MAX_RESULTS` (10), automatic fallback without `category` |
+| `CATEGORY_CHOICES` | `main`, `fallback`, `all` |
+| `FILTERS` | `bottle`, `wheelchair`, `year_round`, `free`: query condition and the categories each applies to |
+| `EXCLUSIONS` | Never suggested: not drinkable (main) or not public (both categories) |
+
+`tag_values.py`
+
+| Item | Purpose |
+|------|---------|
+| `VALUE_CLASSES` | Per tag (`drinking_water`, `bottle`, `fee`, `access`, `seasonal`, `wheelchair`) the value classes with label and tone |
+| `classify(tag, value)` | Class key of a value, or `None` if unusual |
+| `tag_value_classes(db, amenity_type)` | Counts per class, other and missing; top values of `fountain` |
+| `data_quality(db)` | Named, described, not drinkable, not public, unusual values (main points) |
+| `NOT_DRINKABLE_VALUES`, `NOT_PUBLIC_VALUES` | Shared with `EXCLUSIONS` and mirrored in `popup.js` |
 
 #### Models
 
@@ -130,7 +156,9 @@ Environment variables: `SECRET_KEY`, `MONGO_URI`, `MONGO_DB_NAME`, `FLASK_ENV`, 
 
 ### Layer 3: Database (MongoDB)
 
-Database `osm`, collection `amenities` (local MongoDB container, or Atlas in production).
+Database `osm` (local MongoDB container, or Atlas in production) with three collections.
+
+**`amenities`**
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -140,12 +168,18 @@ Database `osm`, collection `amenities` (local MongoDB container, or Atlas in pro
 | `category` | String | `main` (drinking water sources) or `fallback` |
 | `name` | String / null | |
 | `canton` | String | Two-letter code from the per-canton fetch (e.g. `ZH`) |
+| `municipality` | String / null | Name of the municipality containing the point |
+| `municipality_bfs` | Int / null | Its BFS number |
 | `location` | GeoJSON Point | `{type: "Point", coordinates: [lon, lat]}` |
 | `tags` | Object | Whitelisted OSM tags only |
 | `schema_version` | Int | Currently `1` |
-| `load_id` | Int | Unix time of the load that wrote the document (used to prune old data) |
+| `load_id` | Int | Time (ns) of the load that wrote the document (used to prune old data) |
 
-Indexes (created by `load_to_mongo.py`): unique `(type, osm_id)`, `location` 2dsphere, `amenity`, `category`, `(canton, amenity)`.
+Indexes (created by `load_to_mongo.py`): unique `(type, osm_id)`, `location` 2dsphere, `amenity`, `category`, `(canton, amenity)`, `(municipality, amenity)`, `(municipality_bfs, category)`.
+
+**`municipalities`**: all Swiss municipalities from the snapshot, `{_id: <BFS number>, name, canton, load_id}`; replaced on every load that has a municipality list.
+
+**`meta`**: one document `{_id: "amenities", osm_base, fetched_at, loaded_at}`, shown as "Datenstand" on `/statistik`.
 
 ---
 
@@ -155,8 +189,9 @@ A committed GeoJSON snapshot, loaded into MongoDB by one loader (local and Atlas
 
 | Step | Input | Tool | Output | Operation |
 |------|-------|------|--------|-----------|
-| Fetch (rare) | Overpass API (`overpass.osm.ch`, fallback `overpass-api.de`) | `fetch_osm.py` | `data/amenities.geojson.gz` | One query per canton and amenity type (26 x 7), joined and de-duplicated, resumable via `data/.fetch_cache/` |
-| Load | snapshot | `load_to_mongo.py` | MongoDB collection | Upsert by (type, osm_id), prune documents from older loads, create indexes |
+| Fetch (rare) | Overpass API (`overpass.osm.ch`, fallback `overpass-api.de`) | `fetch_osm.py` | `data/amenities.geojson.gz` | One query per canton and amenity type (26 x 7), plus municipality boundaries per canton (26) and the canton boundaries (1): 209 requests, joined and de-duplicated, resumable via `data/.fetch_cache/` |
+| Assign municipality | boundary relations | `municipalities.py` (shapely) | `municipality`, `municipality_bfs` per feature, `metadata.municipalities` | Point-in-polygon; only municipalities with a BFS number; canton from an inner point |
+| Load | snapshot | `load_to_mongo.py` | `amenities`, `municipalities`, `meta` | Upsert by (type, osm_id), prune documents from older loads, create indexes |
 
 `amenity_types.py` is the shared list of types and tags. Local load: `docker compose --profile seed run --rm seed`. See the [runbook](deployment/runbook.md).
 
@@ -178,8 +213,8 @@ A committed GeoJSON snapshot, loaded into MongoDB by one loader (local and Atlas
 
 ```
 Browser ──GET /──▶ Flask (pages.index) ──▶ index.html + static JS/CSS
-Browser ──GET /api/...──▶ routes (validate params) ──▶ amenity_service ──▶ MongoDB
-                          └── JSON / GeoJSON ◀──────────────────────────────┘
+Browser ──GET /api/...──▶ routes (validate params) ──▶ amenity_service / nearest_service / tag_values ──▶ MongoDB
+                          └── JSON / GeoJSON ◀──────────────────────────────────────────────────────────┘
 Render/Docker ──GET /health──▶ pages.health ──▶ MongoDB ping
 ```
 
@@ -187,13 +222,14 @@ Render/Docker ──GET /health──▶ pages.health ──▶ MongoDB ping
 
 ## Quick reference: adding a filter
 
-Example: filter by `category`.
+Example: a nearby filter `named` (only points with a name).
 
-1. **Service** (`services/amenity_service.py`): add a `category` argument to `find_amenities` and `query["category"] = category`.
-2. **Route** (`routes/amenities.py`): read `request.args.get("category")`, validate with `is_safe_identifier`, pass it on.
-3. **Tests** (`backend/tests/test_routes.py`): add a case using the `seed_amenities` fixture (`conftest.py`).
-4. **Index**: `category` is already indexed by the loader.
-5. **Frontend**: add the parameter to the request in `loadPoints()` in `app.js` (and a control in `index.html` if the user should choose it).
+1. **Service** (`services/nearest_service.py`): add `"named": ({"tags.name": {"$exists": True}}, ("main", "fallback"))` to `FILTERS`. The route accepts every key of `FILTERS`, so `routes/nearest.py` needs no change.
+2. **Tests** (`backend/tests/test_nearest.py`): add a case with the `seed_amenities` fixture (`conftest.py`), including a mixed `category=all` request.
+3. **Frontend**: add a chip (`data-filter="named"`) to `index.html` and the same rule to `FILTER_RULES` in `filters.js`; the map applies it to the markers, and `nearby.js` sends active filters to `/api/nearest`.
+4. **Index**: none needed for a filter inside `$geoNear`; the 2dsphere index does the work.
+
+For a filter on `/api/amenities`, add the argument to `find_amenities` in `amenity_service.py`, read and validate it in `routes/amenities.py` (`is_safe_identifier` for identifiers), and test it in `test_routes.py` and `test_amenity_service.py`.
 
 ---
 
@@ -201,11 +237,12 @@ Example: filter by `category`.
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| Backend routes and services | Working | Validated parameters, JSON errors, 60 tests (unit + integration) |
-| Database and loader | Working | 45,035 documents in Atlas; idempotent load |
+| Backend routes and services | Working | Validated parameters, JSON errors, 147 tests (unit + integration) |
+| Database and loader | Working | Snapshot of 45,147 points and 2,114 municipalities; idempotent load |
 | Docker, CI, deployment | Working | Merge to `main` -> CI -> Render deploy |
-| Frontend | Working (simple) | Map by viewport, type dropdown, canton chart; checked in a headless browser; no clustering, no frontend tests |
-| Nearest-point search and fallbacks | API done | `GET /api/nearest`; frontend list and location button not started |
+| Map page | Working | Clustered map, categories and filters, location, nearby list, search, phone layout; checked in a headless browser; no frontend tests |
+| Nearest-point search and fallbacks | Working | `GET /api/nearest` and the "In der Nähe" list |
+| Statistics page | Working | All sections filled; a click on a canton bar does not open the map yet |
 
 ---
 
