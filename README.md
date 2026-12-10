@@ -4,6 +4,15 @@ A Flask, MongoDB, Leaflet, and Chart.js application for discovering OSM drinking
 
 **Live:** https://osm-drinking-water.onrender.com (free tier: the first request after an idle period can take about a minute while the service wakes up).
 
+## Features
+
+- **Map (`/`):** all drinking-water points as clusters, plus cafes, restaurants, bars and supermarkets as fallbacks from zoom 12; popups with the OSM attributes; filters (bottle, wheelchair, year-round, free, canton).
+- **Nearby:** automatic location (or a point picked on the map) and a list of the nearest points with distance and a straight line to the chosen one; when no drinking water is near, fallback places are suggested. Points tagged as not drinkable or private are never suggested.
+- **Place search** via Nominatim, and a phone layout with map/list tabs.
+- **Statistics (`/statistik`):** points per canton (absolute, per 10,000 inhabitants, per 100 km²), fallback places per drinking-water point, attribute completeness and values, municipality rankings, municipalities without drinking water, data quality.
+
+The JSON API (`/api/amenities`, `/api/nearest`, `/api/stats/...`) is listed in [docs/components.md](docs/components.md#routes).
+
 ## Running the app
 
 There are three setups. All use the same Dockerfile (`backend/Dockerfile`, build context = repo root) and the same environment variables (see `.env.example`).
@@ -35,7 +44,7 @@ The app's data is a committed snapshot, `data/amenities.geojson.gz` (GeoJSON, a 
 | `drinking_water`, `water_point` | main |
 | `bar`, `pub`, `cafe`, `restaurant`, `supermarket` (`shop=supermarket`) | fallback |
 
-The list lives in `backend/data_import/amenity_types.py`.
+The list lives in `backend/data_import/amenity_types.py`. Every point also carries its canton and municipality (name and BFS number), and the snapshot lists all Swiss municipalities and the OSM data date; see [data/README.md](data/README.md).
 
 **Load into local MongoDB** (dev or demo stack running):
 
@@ -62,6 +71,8 @@ MONGO_URI="<atlas uri>" MONGO_DB_NAME=osm uv run --project backend/app python -m
 | `PORT` | 5000 | injected by Render |
 
 Never commit credentials. `.env` and `.env.local` are git-ignored.
+
+The data import also reads `AMENITY_SNAPSHOT_PATH` (loader input, default `data/amenities.geojson.gz`), `OVERPASS_URL` (comma-separated Overpass servers) and `FETCH_CACHE_DIR` (default `data/.fetch_cache`).
 
 See [docs/architecture/architecture.md](docs/architecture/architecture.md) and [docs/architecture/plan.md](docs/architecture/plan.md) for the current design and next steps.
 
@@ -180,11 +191,11 @@ Common variables:
 
 ## Project layout
 
-- `backend/app/` is the Flask package (app factory, blueprints, services, validation) used by the test suite and the Docker web image. Its uv project files (`pyproject.toml`, `uv.lock`) live here.
-- `backend/data_import/` holds the shared amenity type list, the Overpass fetch script and the MongoDB loader.
+- `backend/app/` is the Flask package (app factory, blueprints, services for amenities, nearest search and tag values, validation) used by the test suite and the Docker web image. Its uv project files (`pyproject.toml`, `uv.lock`) live here.
+- `backend/data_import/` holds the shared amenity type list, the Overpass fetch script, the municipality assignment and the MongoDB loader.
 - `backend/tests/` holds the pytest suite with testcontainers MongoDB (see `backend/tests/README.md`).
 - `backend/Dockerfile` is the single multi-stage image for all setups (build context: repo root).
-- `frontend/` contains the Jinja template and browser assets served by Flask.
+- `frontend/` contains the Jinja templates (`base.html`, `index.html`, `statistik.html`) and the browser assets (`static/css`, `static/js`) served by Flask.
 - `data/` holds the committed snapshot `amenities.geojson.gz` and its README.
 - `docs/` holds the documentation (below); `render.yaml` and `.github/workflows/ci.yml` define deployment and CI.
 
